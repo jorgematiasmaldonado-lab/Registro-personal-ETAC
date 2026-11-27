@@ -1,0 +1,69 @@
+rules_version = '2';
+// Reglas de seguridad · ETAC Registro de Personal en Operativos
+// Maldonado Jorge Matias · JMM Gestiones y Tecnologías
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signed()   { return request.auth != null; }
+    function perfilDoc() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
+    function perfil()   { return get(perfilDoc()).data; }
+    function isStaff()  { return signed() && exists(perfilDoc()) && perfil().activo == true; }
+    function isDirector() { return isStaff() && perfil().rol == 'director'; }
+    // Director: todas las bases. Jefe: sólo la suya.
+    function miBase(b)  { return isDirector() || (isStaff() && perfil().baseId == b); }
+
+    // Usuarios del sistema (director y jefes)
+    match /usuarios/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || isStaff());
+      allow write: if isDirector();
+    }
+
+    // Bases operativas
+    match /bases/{id} {
+      allow read: if signed();
+      allow write: if isDirector();
+    }
+
+    // Padrón visible para el registro (sin DNI completo)
+    match /padron/{pid} {
+      allow read: if signed();
+      allow create: if miBase(request.resource.data.baseId);
+      allow update: if miBase(resource.data.baseId) && miBase(request.resource.data.baseId);
+      allow delete: if miBase(resource.data.baseId);
+    }
+
+    // Copia liviana del padrón para el celular del efectivo (1 sola lectura)
+    match /publico/padron {
+      allow read: if signed();
+      allow write: if isStaff();
+    }
+
+    // DNI completo: sólo director y jefes
+    match /padronDni/{pid} {
+      allow read: if isStaff();
+      allow create, update: if isDirector() || (isStaff() && getAfter(/databases/$(database)/documents/padron/$(pid)).data.baseId == perfil().baseId);
+      allow delete: if isDirector() || (isStaff() && get(/databases/$(database)/documents/padron/$(pid)).data.baseId == perfil().baseId);
+    }
+
+    // Eventos / operativos
+    match /eventos/{eid} {
+      allow read: if signed();
+      allow create: if miBase(request.resource.data.baseId) && request.resource.data.estado == 'abierto';
+      allow update: if miBase(resource.data.baseId);
+      allow delete: if isDirector();
+
+      // Registros: el ID es el del efectivo => imposible duplicar.
+      // "create" sólo si no existe; nadie puede modificar un registro.
+      match /registros/{pid} {
+        allow read: if signed();
+        allow create: if signed()
+          && get(/databases/$(database)/documents/eventos/$(eid)).data.estado == 'abierto'
+          && exists(/databases/$(database)/documents/padron/$(pid))
+          && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre'])
+          && request.resource.data.hora == request.time;
+        allow update: if false;
+        allow delete: if isStaff();
+      }
+    }
+  }
+}

@@ -1,0 +1,136 @@
+// Utilidades comunes · Maldonado Jorge Matias · JMM Gestiones y Tecnologías
+import { SALT } from './config.js';
+
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
+export const soloDigitos = s => String(s ?? '').replace(/\D/g, '');
+export const fmtDni = d => { d = soloDigitos(d); return d.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+export const limpiaNombre = s => String(s || '').replace(/\s+/g, ' ').trim();
+
+export const hora = d => d ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+export const fecha = d => d ? d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+export const fechaHora = d => d ? fecha(d) + ' ' + hora(d) : '';
+
+export const TIPOS = ['Incendio', 'Búsqueda', 'Rescate', 'Accidente', 'Evento masivo', 'Inundación', 'Otro'];
+
+// ID interno de un efectivo a partir de su DNI (evita duplicados y permite buscar por DNI)
+export async function personaId(dni) {
+  const data = new TextEncoder().encode(SALT + '|' + soloDigitos(dni));
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  return 'p' + [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+}
+
+// Coincidencia de búsqueda: todas las palabras deben estar en el nombre
+export function coincide(nombreBusq, q) {
+  const t = norm(q).split(' ').filter(Boolean);
+  if (!t.length) return false;
+  return t.every(x => nombreBusq.includes(x));
+}
+
+export const PALETA = ['#E3241B', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#14b8a6', '#ec4899', '#94a3b8', '#eab308', '#06b6d4', '#f97316', '#84cc16'];
+export function colorBase(bases, id) {
+  const i = bases.findIndex(b => b.id === id);
+  return i < 0 ? '#6b6b74' : PALETA[i % PALETA.length];
+}
+export function iniciales(n) {
+  const [ap, no] = String(n || '').split(',').map(s => s.trim());
+  return ((no || '')[0] || '') + ((ap || '')[0] || '') || '?';
+}
+export function avatar(nombre, color) {
+  return `<div class="av" style="background:${color}22;color:${color};border:1px solid ${color}55">${esc(iniciales(nombre).toUpperCase())}</div>`;
+}
+
+export const ic = {
+  fire: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="#ff3b30"><path d="M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 1-3.5S9 11 10.5 11C10.5 7 12 2 12 2z"/></svg>`,
+  search: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#9a9aa3" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+  check: (c = '#fff', s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`,
+  users: (s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.5.2 4.3 1.9 5 5"/></svg>`,
+  share: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>`,
+  dl: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>`,
+  up: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20V9m-5 5 5-5 5 5M5 4h14"/></svg>`,
+  qr: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z"/></svg>`,
+  print: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><rect x="7" y="14" width="10" height="7"/></svg>`,
+  plus: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+  x: (s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
+  trash: (s = 17) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`,
+  edit: (s = 17) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>`,
+  copy: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>`,
+  back: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>`,
+  full: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`,
+  clock: (s = 15) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  wifi: (s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>`,
+};
+
+export function credit() {
+  return `<div class="credit"><span>Desarrollado por</span><img src="assets/jmm.png" alt="JMM"><b>JMM Gestiones y Tecnologías</b><span>· Maldonado Jorge Matias</span></div>`;
+}
+
+export function toast(msg, tipo = 'ok', ms = 4200) {
+  let c = document.getElementById('toasts');
+  if (!c) { c = document.createElement('div'); c.id = 'toasts'; document.body.appendChild(c); }
+  const t = document.createElement('div');
+  t.className = 'toast ' + (tipo === 'ok' ? '' : tipo);
+  const icon = tipo === 'ok' ? ic.check('#22c55e', 22) : tipo === 'err' ? ic.x(22) : '';
+  t.innerHTML = icon + `<div>${msg}</div>`;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity .3s'; setTimeout(() => t.remove(), 320); }, ms);
+}
+
+// Modal simple. Devuelve {el, close}
+export function modal(html, { wide = false, onClose } = {}) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal card ${wide ? 'wide' : ''}"><button class="iconbtn x" data-x>${ic.x()}</button>${html}</div>`;
+  document.body.appendChild(bg);
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
+  bg.querySelector('[data-x]').onclick = close;
+  return { el: bg.querySelector('.modal'), close };
+}
+
+export function confirmar(texto, { ok = 'Confirmar', peligro = false } = {}) {
+  return new Promise(res => {
+    const m = modal(`<h2>${texto}</h2><div class="row mt24" style="justify-content:flex-end"><button class="btn ghost" data-no>Cancelar</button><button class="btn ${peligro ? 'red' : 'green'}" data-ok>${ok}</button></div>`, { onClose: () => res(false) });
+    m.el.querySelector('[data-no]').onclick = () => m.close();
+    m.el.querySelector('[data-ok]').onclick = () => { res(true); m.close(); };
+  });
+}
+
+// Carga un script externo una sola vez (QR, Excel)
+const cargados = {};
+export function cargarScript(src) {
+  if (!cargados[src]) cargados[src] = new Promise((ok, err) => {
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete cargados[src]; err(new Error('No se pudo cargar ' + src)); };
+    document.head.appendChild(s);
+  });
+  return cargados[src];
+}
+export const LIB_XLSX = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+
+// QR generado en el propio navegador (funciona sin internet)
+export async function dibujarQR(el, texto, size = 512) {
+  const { canvasQR } = await import('./qr.js');
+  el.innerHTML = '';
+  el.appendChild(canvasQR(texto, size, 0));
+}
+
+export function linkRegistro(eid) {
+  const base = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+  return base + 'registro.html?e=' + encodeURIComponent(eid);
+}
+
+export function errorMsg(e) {
+  const c = e?.code || '';
+  if (c.includes('permission-denied')) return 'No tenés permiso para esta acción.';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found') || c.includes('invalid-login')) return 'Email o contraseña incorrectos.';
+  if (c.includes('email-already-in-use')) return 'Ese email ya tiene un usuario.';
+  if (c.includes('weak-password')) return 'La contraseña debe tener al menos 6 caracteres.';
+  if (c.includes('invalid-email')) return 'El email no es válido.';
+  if (c.includes('too-many-requests')) return 'Demasiados intentos. Esperá unos minutos.';
+  if (c.includes('unavailable') || c.includes('network')) return 'Sin conexión. Revisá la señal.';
+  return e?.message || 'Ocurrió un error.';
+}
