@@ -6,7 +6,10 @@ import {
   $, $$, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, fmtDni, limpiaNombre,
   hora, fecha, fechaHora, TIPOS, toast, modal, confirmar, cargarScript, LIB_XLSX, dibujarQR, linkRegistro, errorMsg,
   BASES_ETAC, ROLES, ROLES_GLOBALES, rolNombre, GUARDIAS, guardiaDeTurno, diaTurno, isoDia, TRIAGE, tipoRep, triageDe, beep,
+  normalizarWA, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable,
 } from './util.js';
+
+registrarSW();
 
 const app = $('#app');
 const st = { user: undefined, bases: [], eventos: [], padron: [], pmap: {}, dni: {}, usuarios: [], previstos: [], config: {}, cargado: {} };
@@ -106,9 +109,11 @@ function layout() {
       <nav class="nav"><a href="#/eventos" data-nav="eventos">Eventos</a><a href="#/padron" data-nav="padron">Padrón</a>${esAdmin() ? '<a href="#/config" data-nav="config">Administración</a>' : ''}</nav>
       <div class="user right"><div class="av" style="background:#262629;color:#fff">${esc((u.nombre || '?').split(' ').map(x => x[0]).slice(0, 2).join('').toUpperCase())}</div>
         <div class="hide-m"><b>${esc(u.nombre || u.email)}</b><br><span class="muted" id="urol">${esc(textoRol(u))}</span></div>
-        <button class="btn ghost sm" id="salir">Salir</button></div>
+        <button class="btn ghost sm hide" id="instalar">${ic.dl()} Instalar app</button><button class="btn ghost sm" id="salir">Salir</button></div>
     </div></header><main class="main" id="view"></main>${credit()}`;
   $('#salir').onclick = async () => { if (await confirmar('¿Cerrar sesión?', { ok: 'Salir' })) db.logout(); };
+  const bi = $('#instalar'); const vi = () => bi && bi.classList.toggle('hide', !puedeInstalar());
+  bi.onclick = instalarApp; alCambiarInstalable(vi); vi();
 }
 window.addEventListener('hashchange', () => st.user && !st.user.sinPerfil && route());
 
@@ -181,6 +186,8 @@ function modalNuevoEvento() {
   const m = modal(`<h2>Abrir nuevo evento</h2><div class="muted small mt8">Se genera un QR y un link para que el personal se registre al llegar.</div>
     <div class="label mt20">Tipo de evento</div><div class="chips mt8" id="tipos"></div>
     <label class="field"><span class="label">Nombre / lugar</span><input class="input" id="nnom" placeholder="Ej: Incendio forestal Los Cocos" maxlength="90"></label>
+    <label class="field"><span class="label">WhatsApp de la Mesa de Comando <span class="muted2">(opcional)</span></span><input class="input" id="nwa" inputmode="tel" placeholder="Ej: 3541 633175 (sin 0 ni 15)" value="${esc(localStorage.getItem('etac_wa_mesa') || '')}"></label>
+    <div class="xs muted mt8">Si el efectivo no tiene datos, puede mandar el reporte por WhatsApp a este número.</div>
     <label class="field"><span class="label">Base que convoca</span><select class="input" id="nbase" ${esDirector() ? '' : 'disabled'}>${esDirector() && !st.user.baseId ? '<option value="">Elegí una base…</option>' : ''}${opBases}</select></label>
     <div id="nerr" class="small mt12" style="color:#f87171"></div>
     <button class="btn red big block mt16" id="ncrear">${ic.qr()} Abrir evento y generar QR</button>`);
@@ -193,9 +200,12 @@ function modalNuevoEvento() {
     const baseId = esDirector() ? $('#nbase', m.el).value : st.user.baseId;
     if (!nombre) return $('#nerr', m.el).textContent = 'Escribí el nombre o lugar del evento.';
     if (!baseId) return $('#nerr', m.el).textContent = 'Elegí la base que convoca.';
+    const waTxt = $('#nwa', m.el).value.trim(); const whatsapp = normalizarWA(waTxt);
+    if (waTxt && !whatsapp) return $('#nerr', m.el).textContent = 'El WhatsApp no es válido. Escribí código de área y número, sin 0 ni 15.';
+    if (whatsapp) localStorage.setItem('etac_wa_mesa', waTxt);
     const b = $('#ncrear', m.el); b.disabled = true; b.textContent = 'Creando…';
     try {
-      const id = await db.crearEvento({ tipo, nombre, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email });
+      const id = await db.crearEvento({ tipo, nombre, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, whatsapp });
       m.close(); sessionStorage.setItem('etac_abrir_qr', id); location.hash = '#/evento/' + id;
     } catch (er) { $('#nerr', m.el).textContent = errorMsg(er); b.disabled = false; b.innerHTML = 'Abrir evento y generar QR'; }
   };
@@ -218,7 +228,8 @@ function vistaPanel(root, eid) {
       <a href="#/eventos" class="iconbtn" title="Volver">${ic.back(22)}</a>
       <div class="grow" style="min-width:240px"><div class="row xs bb wrap" style="letter-spacing:.08em;color:${ab ? '#ff8a82' : 'var(--m)'}">${ic.fire(15)} ${esc(ev.tipo.toUpperCase())} · BASE ${esc(ev.baseNombre.toUpperCase())}
         <span class="live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO · desde ' + hora(ev.inicio) : 'CERRADO · ' + fechaHora(ev.cierre)}</span></div>
-        <h1 style="margin-top:6px">${esc(ev.nombre)}</h1></div>
+        <h1 style="margin-top:6px">${esc(ev.nombre)}</h1>
+        <button class="small mt8 row" style="gap:6px;color:${ev.whatsapp ? '#86efac' : 'var(--m)'}" data-a="wa" ${puede ? '' : 'disabled'}>${ic.msg(15)} ${ev.whatsapp ? 'WhatsApp Mesa: ' + esc(fmtWA(ev.whatsapp)) : 'Sin WhatsApp de Mesa'}${puede ? ' · <u>cambiar</u>' : ''}</button></div>
       <div class="row wrap">
         ${ab ? `<button class="btn ghost sm" data-a="qr">${ic.qr()} Mostrar QR</button><button class="btn ghost sm" data-a="manual">${ic.plus()} Registrar efectivo</button>` : ''}
         ${DEMO && ab ? `<button class="btn ghost sm" data-a="simular" style="border-color:#6b4e0a;color:#fcd34d">Simular llegada</button><button class="btn ghost sm" data-a="simrep" style="border-color:#6b4e0a;color:#fcd34d">Simular reporte</button>` : ''}
@@ -380,6 +391,7 @@ function vistaPanel(root, eid) {
     }
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a || !ev) return;
     if (a === 'qr') modalQR(ev);
+    if (a === 'wa') modalWA(ev);
     if (a === 'manual') modalRegistroManual(ev, () => regs);
     if (a === 'simular') db.simularLlegada(eid);
     if (a === 'simrep') db.simularReporte(eid);
@@ -395,6 +407,17 @@ function vistaPanel(root, eid) {
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', '*'].includes(kind)) todo(); },
     unmount() { unEv(); unRegs(); unReps(); clearInterval(tick); },
+  };
+}
+
+function modalWA(ev) {
+  const m = modal(`<h2>WhatsApp de la Mesa de Comando</h2><div class="small muted mt8">Los efectivos sin datos pueden mandar su reporte por WhatsApp a este número. WhatsApp lo envía apenas hay un poco de señal.</div>
+    <label class="field"><span class="label">Celular</span><input class="input" id="wan" inputmode="tel" placeholder="Ej: 3541 633175 (sin 0 ni 15)" value="${esc(ev.whatsapp ? fmtWA(ev.whatsapp) : '')}"></label>
+    <div id="waerr" class="small mt12" style="color:#f87171"></div><button class="btn red big block mt16" id="waok">Guardar</button>`);
+  $('#waok', m.el).onclick = async () => {
+    const t = $('#wan', m.el).value.trim(); const n = normalizarWA(t);
+    if (t && !n) return $('#waerr', m.el).textContent = 'Número no válido: código de área y número, sin 0 ni 15.';
+    try { await db.setWhatsappEvento(ev.id, n); if (n) localStorage.setItem('etac_wa_mesa', t); toast(n ? 'WhatsApp de la Mesa guardado' : 'WhatsApp quitado'); m.close(); } catch (er) { $('#waerr', m.el).textContent = errorMsg(er); }
   };
 }
 

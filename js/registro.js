@@ -1,9 +1,14 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, errorMsg, TIPOS_REPORTE, TRIAGE, tipoRep, triageDe } from './util.js';
+import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable } from './util.js';
 
-const eid = new URLSearchParams(location.search).get('e');
+registrarSW();
+// Evento: el del link, o el último usado (cuando se abre la app instalada)
+const ULT_KEY = 'etac_ultimo_evento';
+const eidLink = (new URLSearchParams(location.search).get('e') || '').toUpperCase();
+const eid = eidLink || localStorage.getItem(ULT_KEY) || '';
+if (eidLink) localStorage.setItem(ULT_KEY, eidLink);
 const app = $('#app');
 const YO_KEY = 'etac_yo';
 
@@ -27,7 +32,19 @@ function evBanner() {
     <div class="small" style="color:#c9a9a6;margin-top:4px">Convocado por Base ${esc(e.baseNombre)} · ${hora(e.inicio)} hs</div>
   </div>`;
 }
-const marco = inner => `<div class="reg"><img class="logo" src="assets/etac.png" alt="ETAC">${inner}</div>${credit()}`;
+const bannerRed = () => navigator.onLine ? '' : `<div class="demo-banner" style="background:#3b2a05">${ic.wifi()} Sin conexión · lo que envíes queda guardado y sale solo al volver la señal</div>`;
+const botonInstalar = () => puedeInstalar() ? `<button class="btn ghost block mt16" data-instalar>${ic.dl()} Instalar la app en el celular</button><div class="xs muted mt8" style="text-align:center">Así abre aunque no haya señal en el operativo.</div>` : '';
+const marco = inner => `${bannerRed()}<div class="reg"><img class="logo" src="assets/etac.png" alt="ETAC">${inner}</div>${credit()}`;
+function pantallaCodigo(msg = '') {
+  app.innerHTML = marco(`<div class="card pad mt20"><div class="bb" style="font-size:22px">Ingresá al operativo</div>
+    <div class="muted small mt8">Escaneá el QR del evento con la cámara, o escribí el código de 6 letras que te pasó el jefe a cargo.</div>
+    <input class="input mt16" id="cod" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="Ej: LC7K2Q" style="text-transform:uppercase;letter-spacing:.2em;font-weight:800;font-size:22px;text-align:center">
+    <div class="small mt8" style="color:#f87171">${msg}</div>
+    <button class="btn red big block mt12" id="codok">Entrar</button></div>${botonInstalar()}`);
+  const ir = () => { const c = $('#cod').value.trim().toUpperCase(); if (c.length >= 4) location.href = 'registro.html?e=' + encodeURIComponent(c); };
+  $('#codok').onclick = ir; $('#cod').onkeydown = e => { if (e.key === 'Enter') ir(); };
+  app.onclick = e => { if (e.target.closest('[data-instalar]')) instalarApp(); };
+}
 function pantallaError(titulo, texto) {
   app.innerHTML = marco(`<div class="card pad mt20" style="text-align:center"><div class="bb" style="font-size:22px">${titulo}</div><div class="muted mt8">${texto}</div></div>`);
 }
@@ -73,7 +90,7 @@ function pasoBuscar() {
   return `${evBanner()}<div class="bb mt24" style="font-size:24px">Registrate en el operativo</div>
     <div class="small muted mt8">Escribí tu apellido o tu DNI completo</div>
     <div class="search mt16">${ic.search(20)}<input id="q" class="input" autocomplete="off" autocapitalize="off" placeholder="Ej: Pérez o 30418456" value="${esc(st.q)}"></div>
-    <div id="res" class="mt12"></div>`;
+    <div id="res" class="mt12"></div>${botonInstalar()}`;
 }
 async function pintarResultados() {
   const box = $('#res'); if (!box) return;
@@ -189,7 +206,8 @@ function pasoMio() {
     ${abierto() ? `<button class="btn red big block mt20" data-reportar>${ic.msg(20)} Enviar reporte a Mesa de Comando</button>
     <div class="row mt12" style="gap:10px"><button class="btn ghost grow" data-urgente style="border-color:#7f1d1d;color:#fca5a5">URGENTE</button><button class="btn ghost grow" data-comp-add>${ic.users(18)} Registrar compañeros</button></div>` : ''}
     <div class="label mt24">Mis reportes (${reps.length})</div>
-    ${reps.length ? reps.map(filaReporte).join('') : `<div class="card pad mt12 small muted">Todavía no enviaste reportes. Usalo para avisar una atención, una novedad o pedir recursos.</div>`}`;
+    ${reps.length ? reps.map(filaReporte).join('') : `<div class="card pad mt12 small muted">Todavía no enviaste reportes. Usalo para avisar una atención, una novedad o pedir recursos.</div>`}
+    ${botonInstalar()}${abierto() ? `<button class="btn ghost block mt16" data-otro>Ir a otro evento</button>` : ''}`;
 }
 
 /* ---------- REPORTE ---------- */
@@ -207,19 +225,53 @@ function pasoReporte() {
     <button class="btn ghost block mt12" data-gps style="${r.geo ? 'border-color:#166534;color:#86efac' : ''}">${ic.pin()} ${r.geo ? `Ubicación agregada (±${Math.round(r.geo.acc)} m)` : r.buscandoGps ? 'Buscando ubicación…' : 'Agregar mi ubicación GPS'}</button>
     <div id="rerr" class="small mt12" style="color:#f87171"></div>
     <div class="stick"><button class="btn red big block" id="renviar" ${st.enviando ? 'disabled' : ''}>${st.enviando ? 'Enviando…' : ic.msg(20) + ' Enviar a Mesa de Comando'}</button>
-    <button class="btn ghost block mt12" data-mio>Cancelar</button></div>`;
+    <button class="btn green block mt12" id="rwa" ${st.enviando ? 'disabled' : ''}>${ic.share()} Enviar por WhatsApp${st.ev.whatsapp ? ' a la Mesa' : ''}</button>
+    <div class="xs muted mt8" style="text-align:center">${navigator.onLine ? 'Con poca señal usá WhatsApp: sale apenas hay un poco de conexión.' : 'Sin datos: WhatsApp lo manda apenas tengas un poco de señal.'}</div></div>
+    <button class="btn ghost block mt12" data-mio>Cancelar</button>`;
 }
 function leerFormReporte() {
   const r = st.rep;
   r.texto = $('#rtxt')?.value ?? r.texto; r.lugar = $('#rlug')?.value ?? r.lugar;
   const pac = $('#rpac'); if (pac) r.pacientes = pac.value ? Math.max(1, Math.min(999, parseInt(pac.value, 10))) : null;
 }
-async function enviarReporte() {
+function validarReporte() {
   leerFormReporte();
   const r = st.rep;
-  const err = t => { const e = $('#rerr'); if (e) e.textContent = t; };
+  const err = t => { const e = $('#rerr'); if (e) e.textContent = t; return false; };
   if (!r.texto.trim()) return err('Escribí el detalle del reporte.');
   if (r.tipo === 'atencion' && !r.triage) return err('Elegí el color de triage.');
+  return true;
+}
+function textoWhatsApp(r) {
+  const t = tipoRep(r.tipo), tr = triageDe(r.triage);
+  const l = [`${r.tipo === 'urgente' ? '🚨 URGENTE · ' : ''}*ETAC · REPORTE DE CAMPO*`,
+    `*Evento:* ${st.ev.nombre} (${st.ev.id || eid})`,
+    `*Tipo:* ${t.t}${tr ? ` · Triage *${tr.t.toUpperCase()}*` : ''}${r.tipo === 'atencion' ? ` · ${r.pacientes || 1} paciente${(r.pacientes || 1) > 1 ? 's' : ''}` : ''}`,
+    `*Detalle:* ${r.texto.trim()}`];
+  if (r.lugar.trim()) l.push(`*Lugar:* ${r.lugar.trim()}`);
+  if (r.geo) l.push(`*GPS:* ${r.geo.lat},${r.geo.lng} (±${Math.round(r.geo.acc)} m) https://maps.google.com/?q=${r.geo.lat},${r.geo.lng}`);
+  l.push(`*Efectivo:* ${st.yo.nombre} · Base ${baseNombre(st.yo.baseId)}${st.yo.guardia ? ' · Guardia ' + st.yo.guardia : ''}`);
+  l.push(`*Hora:* ${hora(new Date())} hs`);
+  l.push(`_(También queda cargado en la app de ETAC)_`);
+  return l.join('\n');
+}
+function enviarPorWhatsApp() {
+  if (!validarReporte()) return;
+  // Se abre WhatsApp en el mismo toque (si no, el celular lo bloquea) y además se guarda en la app
+  window.open(waLink(st.ev.whatsapp || '', textoWhatsApp(st.rep)), '_blank');
+  enviarReporte(true);
+}
+function ofrecerWhatsApp(texto) {
+  const m = modal(`<h2>Sin señal de datos</h2><div class="mt12">El reporte quedó guardado y se envía solo cuando vuelva la conexión.</div>
+    <div class="mt12"><b>¿Lo mandás también por WhatsApp?</b> WhatsApp lo envía apenas tengas un poco de señal.</div>
+    <a class="btn green big block mt20" target="_blank" rel="noopener" href="${waLink(st.ev.whatsapp || '', texto)}">${ic.share()} Enviar por WhatsApp${st.ev.whatsapp ? ' a la Mesa' : ''}</a>
+    <button class="btn ghost block mt12" data-x2>No, está bien</button>`);
+  m.el.querySelector('[data-x2]').onclick = m.close;
+  m.el.querySelector('a').addEventListener('click', () => setTimeout(m.close, 300));
+}
+async function enviarReporte(viaWA = false) {
+  if (!viaWA && !validarReporte()) return;
+  const r = st.rep; const texto = textoWhatsApp(r);
   st.enviando = true; render();
   try {
     const res = await db.enviarReporte(eid, {
@@ -227,7 +279,9 @@ async function enviarReporte() {
       tipo: r.tipo, triage: r.tipo === 'atencion' ? r.triage : '', pacientes: r.tipo === 'atencion' ? (r.pacientes || 1) : null,
       texto: r.texto.trim(), lugar: r.lugar.trim(), geo: r.geo || null,
     });
-    toast(res.pendiente ? 'Sin señal: el reporte se envía solo al volver la conexión' : 'Reporte enviado a la Mesa de Comando', res.pendiente ? 'info' : 'ok');
+    if (viaWA) toast('Reporte guardado en la app y abierto en WhatsApp');
+    else if (res.pendiente) setTimeout(() => ofrecerWhatsApp(texto), 50);
+    else toast('Reporte enviado a la Mesa de Comando');
     st.rep = null; st.paso = 'mio';
   } catch (e) { toast(String(e?.code || '').includes('permission') ? 'No se pudo enviar: el evento está cerrado o no figurás registrado.' : errorMsg(e), 'err'); }
   finally { st.enviando = false; render(); }
@@ -243,13 +297,14 @@ function pedirGps() {
 
 /* ---------- render ---------- */
 function render() {
-  if (!eid) return pantallaError('Link incompleto', 'Pedile al jefe a cargo el link o el QR del evento.');
+  if (!eid) return pantallaCodigo();
   if (!listo()) return;
-  if (st.ev === null) return pantallaError('Evento no encontrado', 'El link no es válido o el evento fue eliminado. Pedile el QR al jefe a cargo.');
+  if (st.ev === null) { if (!eidLink) localStorage.removeItem(ULT_KEY); return pantallaCodigo('No encontramos ese evento. Pedile el QR o el código al jefe a cargo.'); }
   if (!abierto() && !['listo', 'mio'].includes(st.paso)) {
     if (st.yo && st.regs[st.yo.id]) { st.paso = 'mio'; }
     else {
-      app.innerHTML = marco(`${evBanner()}<div class="card pad mt16" style="text-align:center"><div class="bb" style="font-size:20px">Este evento está cerrado</div><div class="muted mt8 small">Ya no se aceptan registros. Si tenés que registrarte, consultá con el jefe a cargo.</div></div>`);
+      app.innerHTML = marco(`${evBanner()}<div class="card pad mt16" style="text-align:center"><div class="bb" style="font-size:20px">Este evento está cerrado</div><div class="muted mt8 small">Ya no se aceptan registros. Si tenés que registrarte, consultá con el jefe a cargo.</div><button class="btn ghost block mt16" data-otro>Ir a otro evento</button></div>`);
+      app.onclick = e => { if (e.target.closest('[data-otro]')) { localStorage.removeItem(ULT_KEY); location.href = 'registro.html'; } };
       return;
     }
   }
@@ -272,6 +327,7 @@ function bindBuscar() {
     if (!matchMedia('(pointer:coarse)').matches || st.q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   }
   app.onclick = e => {
+    if (e.target.closest('[data-instalar]')) { instalarApp(); return; }
     const b = e.target.closest('[data-pid],[data-soy],[data-nosoy]'); if (!b) return;
     if (b.dataset.nosoy !== undefined) { st.noSoyYo = true; render(); return; }
     setYo(b.dataset.pid || b.dataset.soy);
@@ -296,6 +352,8 @@ function bindComunClick(e) {
   if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); return true; }
   if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
   if (e.target.closest('[data-comp-add]')) { irA('grupo'); return true; }
+  if (e.target.closest('[data-instalar]')) { instalarApp(); return true; }
+  if (e.target.closest('[data-otro]')) { localStorage.removeItem(ULT_KEY); location.href = 'registro.html'; return true; }
   return false;
 }
 function bindComun() {
@@ -314,6 +372,7 @@ function bindReporte() {
     const tr = e.target.closest('[data-tri]'); if (tr) { leerFormReporte(); st.rep.triage = tr.dataset.tri; render(); return; }
     if (e.target.closest('[data-gps]')) { pedirGps(); return; }
     if (e.target.closest('#renviar')) enviarReporte();
+    if (e.target.closest('#rwa')) enviarPorWhatsApp();
   };
 }
 
@@ -325,6 +384,11 @@ function refrescar() {
   else if (st.paso === 'grupo') pintarCompaneros();
   else if (st.paso === 'mio') render();
 }
+
+// Cambio de señal: actualizar avisos sin perder lo escrito
+const alCambiarRed = () => { if (!listo() || !st.ev) return; if (st.paso === 'reporte') leerFormReporte(); if (['buscar', 'grupo'].includes(st.paso)) { const b = $('.demo-banner'); if (b) b.remove(); if (!navigator.onLine) app.insertAdjacentHTML('afterbegin', bannerRed()); } else render(); };
+window.addEventListener('online', alCambiarRed); window.addEventListener('offline', alCambiarRed);
+alCambiarInstalable(() => { if (listo() && st.ev && ['buscar', 'mio'].includes(st.paso)) render(); });
 
 /* ---------- inicio ---------- */
 async function iniciar() {

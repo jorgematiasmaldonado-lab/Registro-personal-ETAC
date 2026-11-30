@@ -38,6 +38,15 @@ Desde el mismo link del QR, el efectivo ya registrado puede enviar a la Mesa de 
 
 En la Mesa de Comando aparecen al instante (aviso sonoro y en rojo si son urgentes o triage rojo). Se pueden marcar como *visto*, *responder* (el efectivo ve la respuesta en su celular) y *resolver*. Todo se exporta a Excel y sale en el parte impreso. No cargar datos personales de pacientes (nombre/DNI) en el detalle.
 
+## App instalable y sin señal
+- **Instalar**: al abrir el link aparece “Instalar la app en el celular” (Android/Chrome) o las instrucciones para iPhone (Compartir → Agregar a inicio). La Mesa de Comando también se instala (“Instalar app” arriba a la derecha).
+- Una vez abierta con señal, la app **abre sin internet** y recuerda el último evento. También se puede entrar escribiendo el **código de 6 letras** del evento.
+- Sin datos, registros y reportes quedan guardados en el celular y salen solos al volver la señal **con la app abierta** (o la próxima vez que se abra con señal).
+
+## Reporte por WhatsApp
+Al abrir el evento (o con “cambiar” en el panel) se carga el **WhatsApp de la Mesa de Comando**. En el formulario de reporte, el efectivo puede tocar **“Enviar por WhatsApp a la Mesa”**: se abre WhatsApp con el reporte armado (tipo, triage, detalle, lugar, link de Google Maps con el GPS, nombre, base y guardia). WhatsApp lo envía apenas hay un mínimo de señal. El reporte también queda cargado en la app.
+Si el envío por la app queda en espera por falta de datos, la app ofrece mandarlo por WhatsApp.
+
 ## Puesta en marcha real (Firebase)
 
 1. **Crear proyecto** en https://console.firebase.google.com (ej: `etac-operativos`).
@@ -72,7 +81,7 @@ previstos/{id}             nombre, rol, baseId, guardia          (lista de traba
 padron/{pid}               nombre, nombreBusq, baseId, guardia, cargo, dniFin, activo
 padronDni/{pid}            dni                                   (sólo usuarios)
 publico/padron             lista {pid: [nombre, baseId, dniFin, guardia]}
-eventos/{codigo}           tipo, nombre, baseId, baseNombre, creadoPor, estado, inicio, cierre
+eventos/{codigo}           tipo, nombre, baseId, baseNombre, creadoPor, whatsapp, estado, inicio, cierre
   registros/{pid}          nombre, baseId, baseNombre, hora, porId, porNombre
   reportes/{id}            uid, autorId, autorNombre, autorBaseId, tipo, triage, pacientes,
                            texto, lugar, geo, hora, estado, respuesta, respPor, respHora
@@ -81,6 +90,7 @@ eventos/{codigo}           tipo, nombre, baseId, baseNombre, creadoPor, estado, 
 ## Archivos
 ```
 index.html · registro.html · css/app.css · firestore.rules · assets/ (logos ETAC y JMM)
+sw.js (sin señal) · manifest-registro.json · manifest-panel.json (app instalable)
 js/config.js        ← completar con Firebase
 js/db.firebase.js   datos en Firebase      js/db.demo.js   datos ficticios (demo)
 js/panel.js         Mesa de Comando        js/registro.js  celular del efectivo

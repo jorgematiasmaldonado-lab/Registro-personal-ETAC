@@ -3,7 +3,7 @@
 import { norm, personaId, soloDigitos, BASES_ETAC, GUARDIAS, isoDia, diaTurno } from './util.js';
 
 export const demo = true;
-const KEY = 'etac_demo_v2', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
+const KEY = 'etac_demo_v3', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
 let S = null;
 const subs = new Set();
 
@@ -38,7 +38,7 @@ async function sembrar() {
   s.padron[idj] = { nombre: 'PÉREZ JUAN CARLOS', nombreBusq: norm('PÉREZ JUAN CARLOS'), baseId: 'b1', guardia: 'A', cargo: 'OPERATIVO', dniFin: '456', activo: true };
   s.padronDni[idj] = '30418456';
   const ahora = Date.now();
-  s.eventos['LC7K2Q'] = { tipo: 'Incendio', nombre: 'Incendio forestal Los Cocos – Cerro Uritorco', baseId: 'b2', baseNombre: 'Capilla del Monte', creadoPor: 'Jefe Base Capilla (demo)', estado: 'abierto', inicio: new Date(ahora - 95 * 60000).toISOString(), cierre: null };
+  s.eventos['LC7K2Q'] = { tipo: 'Incendio', nombre: 'Incendio forestal Los Cocos – Cerro Uritorco', baseId: 'b2', baseNombre: 'Capilla del Monte', creadoPor: 'Jefe Base Capilla (demo)', whatsapp: '3541000000', estado: 'abierto', inicio: new Date(ahora - 95 * 60000).toISOString(), cierre: null };
   s.eventos['BQ9M4T'] = { tipo: 'Búsqueda', nombre: 'Búsqueda de persona – Los Gigantes', baseId: 'b1', baseNombre: 'Punilla', creadoPor: 'Director ETAC (demo)', estado: 'cerrado', inicio: new Date(ahora - 3 * 86400000).toISOString(), cierre: new Date(ahora - 3 * 86400000 + 7 * 3600000).toISOString() };
   const ids = Object.keys(s.padron).filter(i => i !== idj);
   for (const [eid, n, t0] of [['LC7K2Q', 31, ahora - 80 * 60000], ['BQ9M4T', 24, ahora - 3 * 86400000]]) {
@@ -156,9 +156,10 @@ export async function crearEvento(d) {
   await demora();
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const id = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
-  S.eventos[id] = { tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, estado: 'abierto', inicio: new Date().toISOString(), cierre: null };
+  S.eventos[id] = { tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', estado: 'abierto', inicio: new Date().toISOString(), cierre: null };
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
+export async function setWhatsappEvento(id, whatsapp) { S.eventos[id].whatsapp = whatsapp; cambio(); }
 export async function setEstadoEvento(id, estado) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }); cambio(); }
 
 /* ---------- registros ---------- */

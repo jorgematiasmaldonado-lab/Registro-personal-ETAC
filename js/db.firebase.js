@@ -140,11 +140,12 @@ export async function crearEvento(d) {
   for (let i = 0; i < 6; i++) {
     const ref = doc(fs, 'eventos', codigo());
     if ((await getDoc(ref)).exists()) continue;
-    await setDoc(ref, { tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, estado: 'abierto', inicio: serverTimestamp(), cierre: null });
+    await setDoc(ref, { tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', estado: 'abierto', inicio: serverTimestamp(), cierre: null });
     return ref.id;
   }
   throw new Error('No se pudo generar el código del evento');
 }
+export const setWhatsappEvento = (id, whatsapp) => updateDoc(doc(fs, 'eventos', id), { whatsapp });
 export const setEstadoEvento = (id, estado) => updateDoc(doc(fs, 'eventos', id), { estado, cierre: estado === 'cerrado' ? serverTimestamp() : null });
 
 /* ---------- registros ---------- */

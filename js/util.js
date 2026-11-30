@@ -188,3 +188,35 @@ export function errorMsg(e) {
   if (c.includes('unavailable') || c.includes('network')) return 'Sin conexión. Revisá la señal.';
   return e?.message || 'Ocurrió un error.';
 }
+
+/* ---------- WhatsApp ---------- */
+// Normaliza un celular argentino a formato internacional para wa.me (549 + área + número)
+export function normalizarWA(n) {
+  let d = soloDigitos(n);
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('54')) { d = d.slice(2); if (d.startsWith('9')) d = d.slice(1); }
+  if (d.startsWith('0')) d = d.slice(1);
+  // quitar el "15" después del código de área (2 a 4 dígitos)
+  if (d.length === 12) for (const a of [2, 3, 4]) if (d.slice(a, a + 2) === '15') { d = d.slice(0, a) + d.slice(a + 2); break; }
+  return d.length === 10 ? '549' + d : '';
+}
+export const fmtWA = n => { const d = normalizarWA(n); return d ? `+54 9 ${d.slice(3, 7)} ${d.slice(7)}` : ''; };
+export const waLink = (numero, texto) => `https://wa.me/${normalizarWA(numero)}?text=${encodeURIComponent(texto)}`;
+
+/* ---------- App instalable ---------- */
+let promptInstalar = null;
+const avisosInstalar = new Set();
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); promptInstalar = e; avisosInstalar.forEach(f => f()); });
+window.addEventListener('appinstalled', () => { promptInstalar = null; avisosInstalar.forEach(f => f()); toast('App instalada en el celular'); });
+export const esStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const esIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+export const puedeInstalar = () => !esStandalone() && (!!promptInstalar || esIOS());
+export function alCambiarInstalable(fn) { avisosInstalar.add(fn); }
+export async function instalarApp() {
+  if (promptInstalar) { promptInstalar.prompt(); await promptInstalar.userChoice.catch(() => {}); promptInstalar = null; avisosInstalar.forEach(f => f()); return; }
+  if (esIOS()) modal(`<h2>Instalar en iPhone</h2><div class="mt16" style="line-height:1.7">1. Tocá el botón <b>Compartir</b> de Safari (el cuadrado con la flecha).<br>2. Elegí <b>“Agregar a inicio”</b>.<br>3. Tocá <b>Agregar</b>. Queda el ícono de ETAC en la pantalla.</div>`);
+}
+export function registrarSW() {
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
+}
