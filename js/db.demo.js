@@ -15,7 +15,7 @@ const pick = a => a[Math.floor(rnd() * a.length)];
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 async function sembrar() {
-  const s = { config: { turnoRef: { fecha: isoDia(diaTurno()), guardia: 'A' } }, bases: [], usuarios: [], previstos: [], padron: {}, padronDni: {}, eventos: {}, registros: {}, reportes: {} };
+  const s = { config: {}, bases: [], usuarios: [], previstos: [], padron: {}, padronDni: {}, eventos: {}, registros: {}, reportes: {} };
   BASES_ETAC.forEach((n, i) => s.bases.push({ id: 'b' + (i + 1), nombre: n }));
   const u = (id, email, nombre, rol, baseId = null, guardia = null) => s.usuarios.push({ id, email, pass: 'demo', nombre, rol, baseId, guardia, activo: true });
   u('u0', 'admin@demo.com', 'Administrador del sistema', 'admin');

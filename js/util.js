@@ -31,8 +31,10 @@ export const GUARDIAS = ['A', 'B', 'C'];
 export function diaTurno(d = new Date()) { const x = new Date(d.getTime() - 8 * 3600000); return new Date(x.getFullYear(), x.getMonth(), x.getDate()); }
 export function isoDia(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 // ref = {fecha:'AAAA-MM-DD', guardia:'A'}: ese día, desde las 08:00, estaba de turno esa guardia
+// Referencia de fábrica: 30/11/2026 (08 hs) entró la Guardia B. Se puede cambiar en Administración.
+export const TURNO_REF_INICIAL = { fecha: '2026-11-30', guardia: 'B' };
 export function guardiaDeTurno(ref, d = new Date()) {
-  if (!ref?.fecha || !GUARDIAS.includes(ref.guardia)) return '';
+  if (!ref?.fecha || !GUARDIAS.includes(ref.guardia)) ref = TURNO_REF_INICIAL;
   const [y, m, dd] = ref.fecha.split('-').map(Number);
   const dif = Math.round((diaTurno(d) - new Date(y, m - 1, dd)) / 86400000);
   return GUARDIAS[(((GUARDIAS.indexOf(ref.guardia) + dif) % 3) + 3) % 3];
