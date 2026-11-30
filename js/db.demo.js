@@ -1,51 +1,62 @@
-// MODO DEMO · misma interfaz que db.firebase.js, con datos guardados en este navegador.
-// Sirve para mostrar la app sin configurar Firebase.
-import { norm, personaId, soloDigitos } from './util.js';
+// MODO DEMO · misma interfaz que db.firebase.js, con datos FICTICIOS guardados en este navegador.
+// Sirve para mostrar la app sin configurar Firebase. Ningún dato real del personal va acá.
+import { norm, personaId, soloDigitos, BASES_ETAC, GUARDIAS, isoDia, diaTurno } from './util.js';
 
 export const demo = true;
-const KEY = 'etac_demo_v1', SES = 'etac_demo_sesion';
+const KEY = 'etac_demo_v2', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
 let S = null;
 const subs = new Set();
 
-const BASES = ['Capilla del Monte', 'Cosquín', 'La Falda', 'Villa Carlos Paz', 'Punilla Centro', 'Calamuchita', 'Traslasierra', 'Córdoba Capital'];
-const AP = ['González', 'Rodríguez', 'Fernández', 'López', 'Martínez', 'Sosa', 'Romero', 'Díaz', 'Álvarez', 'Torres', 'Ruiz', 'Ramírez', 'Flores', 'Acosta', 'Benítez', 'Medina', 'Herrera', 'Suárez', 'Aguirre', 'Giménez', 'Molina', 'Castro', 'Ortiz', 'Silva', 'Luna', 'Juárez', 'Cabrera', 'Ríos', 'Ferreyra', 'Godoy', 'Morales', 'Domínguez', 'Moreno', 'Peralta', 'Vega', 'Carrizo', 'Quiroga', 'Ledesma', 'Ponce', 'Vera', 'Pérez', 'Gómez'];
-const NO = ['Juan', 'María', 'Lucas', 'Carla', 'Diego', 'Romina', 'Pablo', 'Gabriela', 'Martín', 'Natalia', 'Sergio', 'Laura', 'Federico', 'Valeria', 'Gustavo', 'Silvina', 'Hernán', 'Paola', 'Ramiro', 'Cecilia', 'Matías', 'Andrea', 'Leandro', 'Florencia'];
+const AP = ['GONZÁLEZ', 'RODRÍGUEZ', 'FERNÁNDEZ', 'LÓPEZ', 'MARTÍNEZ', 'SOSA', 'ROMERO', 'DÍAZ', 'ÁLVAREZ', 'TORRES', 'RUIZ', 'RAMÍREZ', 'FLORES', 'ACOSTA', 'BENÍTEZ', 'MEDINA', 'HERRERA', 'SUÁREZ', 'AGUIRRE', 'GIMÉNEZ', 'MOLINA', 'CASTRO', 'ORTIZ', 'SILVA', 'LUNA', 'JUÁREZ', 'CABRERA', 'RÍOS', 'FERREYRA', 'GODOY', 'MORALES', 'DOMÍNGUEZ', 'MORENO', 'PERALTA', 'VEGA', 'CARRIZO', 'QUIROGA', 'LEDESMA', 'PONCE', 'VERA', 'PÉREZ', 'GÓMEZ'];
+const NO = ['JUAN', 'MARÍA', 'LUCAS', 'CARLA', 'DIEGO', 'ROMINA', 'PABLO', 'GABRIELA', 'MARTÍN', 'NATALIA', 'SERGIO', 'LAURA', 'FEDERICO', 'VALERIA', 'GUSTAVO', 'SILVINA', 'HERNÁN', 'PAOLA', 'RAMIRO', 'CECILIA', 'MATÍAS', 'ANDREA', 'LEANDRO', 'FLORENCIA'];
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const pick = a => a[Math.floor(rnd() * a.length)];
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 async function sembrar() {
-  const s = { bases: [], usuarios: [], padron: {}, padronDni: {}, eventos: {}, registros: {} };
-  BASES.forEach((n, i) => s.bases.push({ id: 'b' + (i + 1), nombre: n }));
-  s.usuarios.push({ id: 'u1', email: 'director@demo.com', pass: 'demo', nombre: 'Director ETAC', rol: 'director', baseId: null, activo: true });
-  s.usuarios.push({ id: 'u2', email: 'jefe@demo.com', pass: 'demo', nombre: 'Jefe Base Capilla', rol: 'jefe', baseId: 'b1', activo: true });
+  const s = { config: { turnoRef: { fecha: isoDia(diaTurno()), guardia: 'A' } }, bases: [], usuarios: [], previstos: [], padron: {}, padronDni: {}, eventos: {}, registros: {}, reportes: {} };
+  BASES_ETAC.forEach((n, i) => s.bases.push({ id: 'b' + (i + 1), nombre: n }));
+  const u = (id, email, nombre, rol, baseId = null, guardia = null) => s.usuarios.push({ id, email, pass: 'demo', nombre, rol, baseId, guardia, activo: true });
+  u('u0', 'admin@demo.com', 'Administrador del sistema', 'admin');
+  u('u1', 'director@demo.com', 'Director ETAC (demo)', 'director');
+  u('u2', 'jefe@demo.com', 'Jefe Base Punilla (demo)', 'jefe_base', 'b1');
+  u('u3', 'guardia@demo.com', 'Jefe Guardia A (demo)', 'jefe_guardia', 'b1', 'A');
   const vistos = new Set();
-  const cant = [22, 16, 14, 14, 12, 10, 8, 8];
+  const cant = [36, 18, 14, 14, 12, 10, 8, 8];
+  const cargos = ['OPERATIVO', 'OPERATIVO', 'OPERATIVO', 'OPERATIVO', 'OPERATIVO', 'ADMINISTRATIVO', 'CHOFER'];
   for (let bi = 0; bi < 8; bi++) for (let k = 0; k < cant[bi]; k++) {
-    let nombre; do { nombre = pick(AP).toUpperCase() + ', ' + pick(NO); } while (vistos.has(nombre)); vistos.add(nombre);
+    let nombre; do { nombre = pick(AP) + ' ' + pick(NO); } while (vistos.has(nombre)); vistos.add(nombre);
     const dni = String(20000000 + Math.floor(rnd() * 22000000));
     const id = await personaId(dni);
-    s.padron[id] = { nombre, nombreBusq: norm(nombre), baseId: s.bases[bi].id, dniFin: dni.slice(-3), activo: true };
+    const guardia = GUARDIAS[k % 3];
+    s.padron[id] = { nombre, nombreBusq: norm(nombre), baseId: s.bases[bi].id, guardia, cargo: k < 3 ? 'JEFE DE GUARDIA' : pick(cargos), dniFin: dni.slice(-3), activo: true };
     s.padronDni[id] = dni;
   }
-  // persona fija para probar: PÉREZ, Juan Carlos · DNI 30418456
+  // persona fija para probar: PÉREZ JUAN CARLOS · DNI 30418456
   const idj = await personaId('30418456');
-  s.padron[idj] = { nombre: 'PÉREZ, Juan Carlos', nombreBusq: norm('PÉREZ, Juan Carlos'), baseId: 'b1', dniFin: '456', activo: true };
+  s.padron[idj] = { nombre: 'PÉREZ JUAN CARLOS', nombreBusq: norm('PÉREZ JUAN CARLOS'), baseId: 'b1', guardia: 'A', cargo: 'OPERATIVO', dniFin: '456', activo: true };
   s.padronDni[idj] = '30418456';
   const ahora = Date.now();
-  s.eventos['LC7K2Q'] = { tipo: 'Incendio', nombre: 'Incendio forestal Los Cocos – Cerro Uritorco', baseId: 'b1', baseNombre: 'Capilla del Monte', creadoPor: 'Jefe Base Capilla', estado: 'abierto', inicio: new Date(ahora - 95 * 60000).toISOString(), cierre: null };
-  s.eventos['BQ9M4T'] = { tipo: 'Búsqueda', nombre: 'Búsqueda de persona – Los Gigantes', baseId: 'b4', baseNombre: 'Villa Carlos Paz', creadoPor: 'Director ETAC', estado: 'cerrado', inicio: new Date(ahora - 3 * 86400000).toISOString(), cierre: new Date(ahora - 3 * 86400000 + 7 * 3600000).toISOString() };
+  s.eventos['LC7K2Q'] = { tipo: 'Incendio', nombre: 'Incendio forestal Los Cocos – Cerro Uritorco', baseId: 'b2', baseNombre: 'Capilla del Monte', creadoPor: 'Jefe Base Capilla (demo)', estado: 'abierto', inicio: new Date(ahora - 95 * 60000).toISOString(), cierre: null };
+  s.eventos['BQ9M4T'] = { tipo: 'Búsqueda', nombre: 'Búsqueda de persona – Los Gigantes', baseId: 'b1', baseNombre: 'Punilla', creadoPor: 'Director ETAC (demo)', estado: 'cerrado', inicio: new Date(ahora - 3 * 86400000).toISOString(), cierre: new Date(ahora - 3 * 86400000 + 7 * 3600000).toISOString() };
   const ids = Object.keys(s.padron).filter(i => i !== idj);
   for (const [eid, n, t0] of [['LC7K2Q', 31, ahora - 80 * 60000], ['BQ9M4T', 24, ahora - 3 * 86400000]]) {
     s.registros[eid] = {};
-    const usados = ids.slice().sort(() => rnd() - .5).slice(0, n);
-    usados.forEach((pid, i) => {
-      const p = s.padron[pid];
-      const solo = rnd() < .55;
+    ids.slice().sort(() => rnd() - .5).slice(0, n).forEach((pid, i) => {
+      const p = s.padron[pid]; const solo = rnd() < .55;
       s.registros[eid][pid] = { nombre: p.nombre, baseId: p.baseId, baseNombre: s.bases.find(b => b.id === p.baseId).nombre, hora: new Date(t0 + i * 2.3 * 60000).toISOString(), porId: solo ? pid : null, porNombre: solo ? p.nombre : 'Compañero' };
     });
   }
+  const regIds = Object.keys(s.registros.LC7K2Q);
+  const rep = (i, min, tipo, triage, pacientes, texto, lugar, estado, respuesta) => {
+    const pid = regIds[i]; const p = s.padron[pid];
+    s.reportes.LC7K2Q['r' + i] = { uid: 'otro', autorId: pid, autorNombre: p.nombre, autorBaseId: p.baseId, tipo, triage, pacientes, texto, lugar, geo: { lat: -30.8578, lng: -64.5281, acc: 25 }, hora: new Date(ahora - min * 60000).toISOString(), estado, respuesta: respuesta || '', respPor: respuesta ? 'Mesa de Comando' : '', respHora: respuesta ? new Date(ahora - (min - 3) * 60000).toISOString() : null };
+  };
+  s.reportes.LC7K2Q = {};
+  rep(2, 52, 'atencion', 'verde', 1, 'Brigadista con quemadura leve en mano derecha. Curación en el lugar, sigue operativo.', 'Sector norte, camino al Uritorco', 'resuelto', 'Recibido. Registrar en planilla al finalizar.');
+  rep(5, 31, 'recursos', '', null, 'Necesitamos 2 mochilas de agua y reposición de hidratación para 8 personas.', 'Puesto 3 – Los Terrones', 'visto', 'En camino con la camioneta 14.');
+  rep(9, 6, 'atencion', 'amarillo', 2, 'Dos vecinos con inhalación de humo, conscientes, saturación 92%. Solicito traslado.', 'Barrio El Zapato, calle Las Palmas', 'nuevo');
   return s;
 }
 
@@ -69,6 +80,7 @@ const cambio = () => { guardar(); emitir(); };
 const fecha = v => v ? new Date(v) : null;
 const demora = (ms = 150) => new Promise(r => setTimeout(r, ms));
 const errorCodigo = (code, msg) => Object.assign(new Error(msg || code), { code });
+const anonId = () => { let a = localStorage.getItem(ANON); if (!a) { a = 'anon-' + uid(); localStorage.setItem(ANON, a); } return a; };
 
 /* ---------- sesión ---------- */
 function perfilActual() {
@@ -87,8 +99,12 @@ export async function login(email, pass) {
 }
 export async function logout() { localStorage.removeItem(SES); emitir(); }
 export async function recuperar() { await demora(); }
-export async function ensureAnon() { await listo; return { uid: 'anon' }; }
+export async function ensureAnon() { await listo; return { uid: anonId() }; }
 export async function reiniciarDemo() { localStorage.removeItem(KEY); S = null; await cargar(); emitir(); }
+
+/* ---------- config ---------- */
+export const watchConfig = cb => sub(() => cb({ ...(S.config || {}) }));
+export async function saveConfig(d) { S.config = { ...(S.config || {}), ...d }; cambio(); }
 
 /* ---------- bases ---------- */
 export const watchBases = cb => sub(() => cb(S.bases.slice().sort((a, b) => a.nombre.localeCompare(b.nombre))));
@@ -101,31 +117,33 @@ export async function deleteBase(id) { S.bases = S.bases.filter(b => b.id !== id
 
 /* ---------- usuarios ---------- */
 export const watchUsuarios = cb => sub(() => cb(S.usuarios.map(({ pass, ...u }) => u)));
-export async function crearUsuario({ email, pass, nombre, rol, baseId }) {
+export async function crearUsuario({ email, pass, nombre, rol, baseId, guardia }) {
   await demora();
   if (S.usuarios.some(u => u.email.toLowerCase() === email.trim().toLowerCase())) throw errorCodigo('auth/email-already-in-use');
+  if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw errorCodigo('auth/invalid-email');
   if (String(pass).length < 6) throw errorCodigo('auth/weak-password');
-  S.usuarios.push({ id: 'u' + uid(), email: email.trim(), pass, nombre, rol, baseId: baseId || null, activo: true }); cambio();
+  S.usuarios.push({ id: 'u' + uid(), email: email.trim(), pass, nombre, rol, baseId: baseId || null, guardia: guardia || null, activo: true }); cambio();
 }
 export async function updateUsuario(id, data) { Object.assign(S.usuarios.find(u => u.id === id), data); cambio(); }
+
+/* ---------- previstos ---------- */
+export const watchPrevistos = cb => sub(() => cb((S.previstos || []).slice()));
+export async function importarPrevistos(items) { S.previstos = [...(S.previstos || []), ...items.map(i => ({ id: 'pv' + uid(), ...i }))]; cambio(); }
+export async function deletePrevisto(id) { S.previstos = S.previstos.filter(p => p.id !== id); cambio(); }
 
 /* ---------- padrón ---------- */
 export const watchPadron = cb => sub(() => cb(Object.entries(S.padron).map(([id, p]) => ({ id, ...p }))));
 export const watchPadronPublico = (cb, onErr) => watchPadron(cb, onErr);
 export async function reconstruirPublico() {}
 export const watchPadronDni = cb => sub(() => cb({ ...S.padronDni }));
+const datos = (p, dni) => ({ nombre: p.nombre, nombreBusq: norm(p.nombre), baseId: p.baseId, guardia: p.guardia || '', cargo: p.cargo || '', dniFin: dni.slice(-3), activo: true });
 export async function savePersona(p, idAnterior) {
   const dni = soloDigitos(p.dni); const id = await personaId(dni);
   if (idAnterior && idAnterior !== id) { delete S.padron[idAnterior]; delete S.padronDni[idAnterior]; }
-  S.padron[id] = { nombre: p.nombre, nombreBusq: norm(p.nombre), baseId: p.baseId, dniFin: dni.slice(-3), activo: true };
-  S.padronDni[id] = dni; cambio(); return id;
+  S.padron[id] = datos(p, dni); S.padronDni[id] = dni; cambio(); return id;
 }
 export async function importarPadron(personas, progreso) {
-  for (const p of personas) {
-    const dni = soloDigitos(p.dni); const id = p.id || await personaId(dni);
-    S.padron[id] = { nombre: p.nombre, nombreBusq: norm(p.nombre), baseId: p.baseId, dniFin: dni.slice(-3), activo: true };
-    S.padronDni[id] = dni;
-  }
+  for (const p of personas) { const dni = soloDigitos(p.dni); const id = p.id || await personaId(dni); S.padron[id] = datos(p, dni); S.padronDni[id] = dni; }
   cambio(); progreso && progreso(personas.length);
 }
 export async function deletePersona(id) { delete S.padron[id]; delete S.padronDni[id]; cambio(); }
@@ -139,7 +157,7 @@ export async function crearEvento(d) {
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const id = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
   S.eventos[id] = { tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, estado: 'abierto', inicio: new Date().toISOString(), cierre: null };
-  S.registros[id] = {}; cambio(); return id;
+  S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
 export async function setEstadoEvento(id, estado) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }); cambio(); }
 
@@ -159,7 +177,20 @@ export async function registrar(eid, personas, por) {
 }
 export async function borrarRegistro(eid, pid) { delete S.registros[eid][pid]; cambio(); }
 
-// Simula la llegada de un grupo (sólo demo)
+/* ---------- reportes ---------- */
+const fixRep = (id, r) => ({ id, ...r, hora: fecha(r.hora), respHora: fecha(r.respHora) });
+export const watchReportes = (eid, cb) => sub(() => cb(Object.entries(S.reportes[eid] || {}).map(([id, r]) => fixRep(id, r))));
+export const watchMisReportes = (eid, cb) => sub(() => cb(Object.entries(S.reportes[eid] || {}).filter(([, r]) => r.uid === anonId()).map(([id, r]) => fixRep(id, r))));
+export async function enviarReporte(eid, r) {
+  await demora(400);
+  if (S.eventos[eid]?.estado !== 'abierto') throw errorCodigo('permission-denied', 'Evento cerrado');
+  if (!S.registros[eid]?.[r.autorId]) throw errorCodigo('permission-denied', 'No estás registrado en el evento');
+  (S.reportes[eid] = S.reportes[eid] || {})['r' + uid()] = { uid: anonId(), ...r, triage: r.triage || '', pacientes: r.pacientes ?? null, hora: new Date().toISOString(), estado: 'nuevo', respuesta: '', respPor: '', respHora: null };
+  cambio(); return { ok: true };
+}
+export async function actualizarReporte(eid, rid, data) { Object.assign(S.reportes[eid][rid], data, { respHora: new Date().toISOString() }); cambio(); }
+
+/* ---------- sólo demo: simulaciones ---------- */
 export async function simularLlegada(eid) {
   const reg = S.registros[eid] || (S.registros[eid] = {});
   const libres = Object.keys(S.padron).filter(id => !reg[id]);
@@ -169,5 +200,16 @@ export async function simularLlegada(eid) {
   const grupo = [lider, ...libres.filter(id => id !== lider && S.padron[id].baseId === base).sort(() => Math.random() - .5).slice(0, Math.floor(Math.random() * 4))];
   const L = S.padron[lider];
   grupo.forEach(id => { const p = S.padron[id]; reg[id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: S.bases.find(b => b.id === p.baseId)?.nombre || '', hora: new Date().toISOString(), porId: lider, porNombre: L.nombre }; });
+  cambio();
+}
+export async function simularReporte(eid) {
+  const ids = Object.keys(S.registros[eid] || {}); if (!ids.length) return;
+  const pid = ids[Math.floor(Math.random() * ids.length)]; const p = S.padron[pid];
+  const ej = [
+    ['urgente', '', null, 'Se reactivó el foco en la ladera oeste, viento fuerte. Necesitamos apoyo YA.', 'Ladera oeste'],
+    ['atencion', 'rojo', 1, 'Brigadista caído en terreno, posible fractura de tibia, consciente.', 'Quebrada del arroyo'],
+    ['novedad', '', null, 'Camino cortado por árbol caído, desviamos por ruta alternativa.', 'Acceso sur'],
+  ][Math.floor(Math.random() * 3)];
+  (S.reportes[eid] = S.reportes[eid] || {})['r' + uid()] = { uid: 'otro', autorId: pid, autorNombre: p.nombre, autorBaseId: p.baseId, tipo: ej[0], triage: ej[1], pacientes: ej[2], texto: ej[3], lugar: ej[4], geo: { lat: -30.85 - Math.random() * .02, lng: -64.52 - Math.random() * .02, acc: 30 }, hora: new Date().toISOString(), estado: 'nuevo', respuesta: '', respPor: '', respHora: null };
   cambio();
 }

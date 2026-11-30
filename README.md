@@ -6,93 +6,84 @@ Aplicación web (HTML + CSS + JS puro, sin compilar) con dos partes:
 
 | Archivo | Para quién | Qué hace |
 |---|---|---|
-| `index.html` | Director ETAC y Jefes de base (con usuario) | Mesa de Comando: abrir eventos, QR/link, panel en vivo, padrón, bases y usuarios |
-| `registro.html?e=CODIGO` | Efectivos (sin usuario) | Se registran ellos y sus compañeros desde el celular |
+| `index.html` | Administrador, Director, Jefes (con usuario) | Mesa de Comando: eventos, QR/link, personal en vivo, **reportes de campo**, padrón, administración |
+| `registro.html?e=CODIGO` | Efectivos (sin usuario) | Se registran (solos o con compañeros) y envían **reportes** a la Mesa de Comando |
+
+> ⚠️ **Este repositorio es público.** Nunca subir acá padrones, DNI, teléfonos ni listas de personal. Esos datos se cargan desde la app (quedan en Firebase, protegidos por las reglas).
 
 ## Probarla ya (modo demo)
-Mientras `js/config.js` no tenga los datos de Firebase, la app funciona en **MODO DEMO**:
-- Usuarios: `director@demo.com` / `demo` y `jefe@demo.com` / `demo`
-- Los datos de prueba se guardan sólo en ese navegador (no se comparten entre celular y PC).
-- Botón “Simular llegada” en el panel para ver cómo entran registros en vivo.
+Mientras `js/config.js` no tenga los datos de Firebase, la app funciona en **MODO DEMO** con datos ficticios (contraseña `demo`):
+`admin@demo.com` · `director@demo.com` · `jefe@demo.com` · `guardia@demo.com`
 
-Para abrirla en la PC hace falta un servidor local (no doble clic): en la carpeta, `python -m http.server 8000` y entrar a `http://localhost:8000`. O subirla directo a GitHub Pages.
+En el panel hay botones “Simular llegada” y “Simular reporte”. Los datos del demo quedan sólo en ese navegador.
 
-## Puesta en marcha real (Firebase, plan gratuito alcanza)
+## Roles
 
-1. **Crear proyecto** en https://console.firebase.google.com → “Agregar proyecto” (ej: `etac-operativos`). Analytics no hace falta.
-2. **Authentication** → Comenzar → Método de acceso → habilitar:
-   - **Correo electrónico/contraseña**
-   - **Anónimo** (lo usan los efectivos para registrarse sin usuario)
-3. **Firestore Database** → Crear base de datos → modo producción → ubicación `southamerica-east1` (São Paulo).
-4. **Reglas**: Firestore → pestaña *Reglas* → pegar todo el contenido de `firestore.rules` → Publicar.
-5. **Registrar la app web**: Configuración del proyecto (⚙️) → Tus apps → `</>` Web → copiar el objeto `firebaseConfig` y pegarlo en `js/config.js`.
-6. **Primer Director** (una sola vez, a mano):
-   - Authentication → Usuarios → Agregar usuario (email y contraseña del Director).
-   - Copiar el **UID** de ese usuario.
-   - Firestore → Iniciar colección `usuarios` → ID del documento = **el UID** → campos:
-     - `nombre` (string): Director ETAC
-     - `email` (string): el email
-     - `rol` (string): `director`
-     - `activo` (boolean): `true`
-     - `baseId` (null)
-7. **Publicar en GitHub Pages**: subir la carpeta al repo (GitHub Desktop) → Settings → Pages → rama `main`.
-8. **Autorizar el dominio**: Authentication → Configuración → Dominios autorizados → agregar `jorgematiasmaldonado-lab.github.io`.
-9. Entrar con el Director → **Bases y usuarios**: crear las 8 bases y los usuarios de cada Jefe.
-10. **Padrón**: descargar la *Plantilla Excel*, completarla (DNI · Apellido y nombre · Base) e *Importar*.
+| Rol | Alcance | Puede |
+|---|---|---|
+| **Administrador** | Todas las bases | Todo + **único que da de alta** bases, directores, jefes y jefes de guardia |
+| Director / Sub Director | Todas las bases | Abrir/cerrar eventos de cualquier base, panel, reportes, padrón de todas las bases |
+| Jefe / Sub Jefe de Base | Su base | Abrir/cerrar eventos de su base, panel, reportes, padrón de su base |
+| Jefe de Guardia | Su base (y su guardia) | Igual que el Jefe de Base |
+| Efectivo | Sólo el evento del link | Registrarse, registrar compañeros, enviar reportes y ver las respuestas |
 
-> El valor `SALT` de `js/config.js` se usa para generar el ID de cada efectivo a partir del DNI. **No cambiarlo** una vez cargado el padrón.
+## Guardias 24 × 48
+Guardias A, B y C; cada turno va de **08:00 a 08:00** del día siguiente. En **Administración → Guardias** el Administrador indica qué guardia está de turno hoy y el sistema calcula el resto de los días. En el panel se ve la guardia de cada efectivo y si estaba **de turno o de franco**.
+
+## Reportes de campo
+Desde el mismo link del QR, el efectivo ya registrado puede enviar a la Mesa de Comando:
+- **Atención de paciente** (triage rojo/amarillo/verde/negro y cantidad de pacientes)
+- **Novedad / situación**, **Pedido de recursos** o **URGENTE**
+- Detalle, lugar y ubicación GPS opcional.
+
+En la Mesa de Comando aparecen al instante (aviso sonoro y en rojo si son urgentes o triage rojo). Se pueden marcar como *visto*, *responder* (el efectivo ve la respuesta en su celular) y *resolver*. Todo se exporta a Excel y sale en el parte impreso. No cargar datos personales de pacientes (nombre/DNI) en el detalle.
+
+## Puesta en marcha real (Firebase)
+
+1. **Crear proyecto** en https://console.firebase.google.com (ej: `etac-operativos`).
+2. **Authentication → Método de acceso**: habilitar **Correo electrónico/contraseña** y **Anónimo**.
+3. **Firestore Database** → Crear → modo producción → ubicación `southamerica-east1`.
+4. **Reglas**: pegar todo `firestore.rules` → Publicar.
+5. **App web**: ⚙️ Configuración del proyecto → Tus apps → `</>` → copiar `firebaseConfig` en `js/config.js`.
+6. **Primer Administrador** (una sola vez, a mano):
+   - Authentication → Usuarios → Agregar usuario (tu email y contraseña). Copiar el **UID**.
+   - Firestore → colección `usuarios` → documento con ID = **UID** → campos: `nombre` (string), `email` (string), `rol` = `admin` (string), `activo` = `true` (boolean).
+7. **Dominio autorizado**: Authentication → Configuración → Dominios autorizados → `jorgematiasmaldonado-lab.github.io`.
+8. Entrar como Administrador → **Administración**:
+   - “Cargar bases de ETAC” (crea las 8 bases).
+   - Marcar la guardia de turno de hoy.
+   - “Importar lista” de autoridades (Nombre · Rol · Base · Guardia) y crear cada usuario con su email.
+9. **Padrón** → Importar el Excel/CSV de cada base (DNI · Apellido y nombre · Base · Guardia · Cargo).
+
+> `SALT` en `js/config.js` genera el ID de cada efectivo a partir del DNI. **No cambiarlo** después de cargar el padrón.
 
 ## Cómo funciona
-
-- **Sin duplicados**: el registro de cada efectivo usa su ID como clave dentro del evento. Las reglas de Firestore sólo permiten *crear* (nunca modificar), así que si dos compañeros cargan a la misma persona, el segundo recibe “ya estaba registrado”.
-- **Registro grupal**: el efectivo se busca por apellido o DNI, y puede marcar a los compañeros que vinieron con él (de cualquier base). Queda guardado quién cargó a quién.
-- **En vivo**: el panel se actualiza solo. Aviso de cada llegada, contador, desglose por base, buscador y filtros.
-- **Sin señal**: si el celular no tiene conexión, el registro queda guardado y se envía solo cuando vuelve la señal (Firestore offline).
-- **Mesa de Comando** puede registrar a mano a quien no tenga celular, quitar un registro mal cargado, cerrar/reabrir el evento, exportar a Excel e imprimir el parte.
-- **QR**: se genera en el propio navegador (sin internet). Se puede compartir por WhatsApp, descargar como cartel para imprimir o mostrar en pantalla completa en una tablet.
-
-## Permisos
-
-| | Director | Jefe de base | Efectivo (anónimo) |
-|---|---|---|---|
-| Ver eventos y panel | Todos | Todos | Sólo el evento del link |
-| Abrir / cerrar eventos | Cualquier base | Su base | — |
-| Padrón | Todas las bases | Su base | Ve nombres y base (DNI enmascarado) |
-| DNI completo | Sí | Sí | No |
-| Bases y usuarios | Sí | — | — |
+- **Sin duplicados**: el registro usa el ID del efectivo como clave dentro del evento; las reglas sólo permiten *crear*, nunca modificar.
+- **Sin señal**: registros y reportes quedan guardados en el celular y se envían solos al volver la conexión.
+- **QR** generado en el navegador (funciona sin internet): WhatsApp, cartel para imprimir o pantalla completa.
+- **Consumo**: cada celular lee el padrón en un solo documento. El plan gratuito alcanza para operativos normales; para operativos muy grandes conviene el plan Blaze con alerta de presupuesto.
 
 ## Estructura de datos (Firestore)
-
 ```
+config/general             turnoRef {fecha, guardia}
 bases/{id}                 nombre
-usuarios/{uid}             nombre, email, rol (director|jefe), baseId, activo
-padron/{pid}               nombre, nombreBusq, baseId, dniFin, activo
-padronDni/{pid}            dni                      (sólo staff)
-publico/padron             lista {pid: [nombre, baseId, dniFin]}   (1 lectura por celular)
+usuarios/{uid}             nombre, email, rol, baseId, guardia, activo
+previstos/{id}             nombre, rol, baseId, guardia          (lista de trabajo del admin)
+padron/{pid}               nombre, nombreBusq, baseId, guardia, cargo, dniFin, activo
+padronDni/{pid}            dni                                   (sólo usuarios)
+publico/padron             lista {pid: [nombre, baseId, dniFin, guardia]}
 eventos/{codigo}           tipo, nombre, baseId, baseNombre, creadoPor, estado, inicio, cierre
-eventos/{codigo}/registros/{pid}   nombre, baseId, baseNombre, hora, porId, porNombre
+  registros/{pid}          nombre, baseId, baseNombre, hora, porId, porNombre
+  reportes/{id}            uid, autorId, autorNombre, autorBaseId, tipo, triage, pacientes,
+                           texto, lugar, geo, hora, estado, respuesta, respPor, respHora
 ```
-
-## Consumo de Firebase
-Cada celular que abre el link lee el padrón en **un solo documento** (no 500), más los registros del evento. El plan gratuito (Spark: 50.000 lecturas y 20.000 escrituras por día) alcanza para operativos normales. Para operativos muy grandes o varios por día conviene pasar al plan Blaze (pago por uso; el costo es de centavos de dólar) y poner una alerta de presupuesto.
-
-Si alguna vez los efectivos no encuentran su nombre, el Director puede tocar **Bases y usuarios → Sincronizar padrón del registro**.
 
 ## Archivos
-
 ```
-index.html            Mesa de Comando
-registro.html         Registro del efectivo
-css/app.css           Estilos
-js/config.js          ← completar con Firebase
-js/db.firebase.js     Datos en Firebase
-js/db.demo.js         Datos de prueba (modo demo)
-js/panel.js           Lógica de la Mesa de Comando
-js/registro.js        Lógica del registro
-js/qr.js              Generador de QR (MIT, Kazuhiko Arase)
-js/util.js            Utilidades
-firestore.rules       Reglas de seguridad
-assets/               Logos ETAC y JMM
+index.html · registro.html · css/app.css · firestore.rules · assets/ (logos ETAC y JMM)
+js/config.js        ← completar con Firebase
+js/db.firebase.js   datos en Firebase      js/db.demo.js   datos ficticios (demo)
+js/panel.js         Mesa de Comando        js/registro.js  celular del efectivo
+js/qr.js            QR (MIT, K. Arase)     js/util.js      utilidades
 ```
-
-Librerías externas: Firebase 10 (gstatic) y SheetJS (sólo para Excel; si no carga, exporta CSV).
+Librerías externas: Firebase 10 y SheetJS (sólo Excel; sin conexión exporta CSV).

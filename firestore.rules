@@ -4,24 +4,32 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signed()   { return request.auth != null; }
+    function signed()    { return request.auth != null; }
     function perfilDoc() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
-    function perfil()   { return get(perfilDoc()).data; }
-    function isStaff()  { return signed() && exists(perfilDoc()) && perfil().activo == true; }
-    function isDirector() { return isStaff() && perfil().rol == 'director'; }
-    // Director: todas las bases. Jefe: sólo la suya.
-    function miBase(b)  { return isDirector() || (isStaff() && perfil().baseId == b); }
+    function perfil()    { return get(perfilDoc()).data; }
+    function isStaff()   { return signed() && exists(perfilDoc()) && perfil().activo == true; }
+    // Administrador: único que da de alta usuarios y bases
+    function isAdmin()   { return isStaff() && perfil().rol == 'admin'; }
+    // Administrador, Director y Sub Director: todas las bases
+    function isGlobal()  { return isStaff() && perfil().rol in ['admin', 'director', 'subdirector']; }
+    // Jefe / Sub Jefe de Base y Jefe de Guardia: sólo su base
+    function miBase(b)   { return isGlobal() || (isStaff() && perfil().baseId == b); }
+    function evento(eid) { return get(/databases/$(database)/documents/eventos/$(eid)).data; }
 
-    // Usuarios del sistema (director y jefes)
     match /usuarios/{uid} {
       allow read: if signed() && (request.auth.uid == uid || isStaff());
-      allow write: if isDirector();
+      allow write: if isAdmin();
     }
-
-    // Bases operativas
+    match /previstos/{id} {
+      allow read, write: if isAdmin();
+    }
     match /bases/{id} {
       allow read: if signed();
-      allow write: if isDirector();
+      allow write: if isAdmin();
+    }
+    match /config/{id} {
+      allow read: if signed();
+      allow write: if isAdmin();
     }
 
     // Padrón visible para el registro (sin DNI completo)
@@ -31,18 +39,16 @@ service cloud.firestore {
       allow update: if miBase(resource.data.baseId) && miBase(request.resource.data.baseId);
       allow delete: if miBase(resource.data.baseId);
     }
-
     // Copia liviana del padrón para el celular del efectivo (1 sola lectura)
     match /publico/padron {
       allow read: if signed();
       allow write: if isStaff();
     }
-
-    // DNI completo: sólo director y jefes
+    // DNI completo: sólo personal con usuario
     match /padronDni/{pid} {
       allow read: if isStaff();
-      allow create, update: if isDirector() || (isStaff() && getAfter(/databases/$(database)/documents/padron/$(pid)).data.baseId == perfil().baseId);
-      allow delete: if isDirector() || (isStaff() && get(/databases/$(database)/documents/padron/$(pid)).data.baseId == perfil().baseId);
+      allow create, update: if isGlobal() || (isStaff() && getAfter(/databases/$(database)/documents/padron/$(pid)).data.baseId == perfil().baseId);
+      allow delete: if isGlobal() || (isStaff() && get(/databases/$(database)/documents/padron/$(pid)).data.baseId == perfil().baseId);
     }
 
     // Eventos / operativos
@@ -50,19 +56,36 @@ service cloud.firestore {
       allow read: if signed();
       allow create: if miBase(request.resource.data.baseId) && request.resource.data.estado == 'abierto';
       allow update: if miBase(resource.data.baseId);
-      allow delete: if isDirector();
+      allow delete: if isAdmin();
 
-      // Registros: el ID es el del efectivo => imposible duplicar.
-      // "create" sólo si no existe; nadie puede modificar un registro.
+      // Registros: el ID es el del efectivo => imposible duplicar. Nadie puede modificarlos.
       match /registros/{pid} {
         allow read: if signed();
         allow create: if signed()
-          && get(/databases/$(database)/documents/eventos/$(eid)).data.estado == 'abierto'
+          && evento(eid).estado == 'abierto'
           && exists(/databases/$(database)/documents/padron/$(pid))
           && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre'])
           && request.resource.data.hora == request.time;
         allow update: if false;
         allow delete: if isStaff();
+      }
+
+      // Reportes de campo: sólo de efectivos registrados en el evento
+      match /reportes/{rid} {
+        allow read: if isStaff() || (signed() && resource.data.uid == request.auth.uid);
+        allow create: if signed()
+          && evento(eid).estado == 'abierto'
+          && request.resource.data.uid == request.auth.uid
+          && exists(/databases/$(database)/documents/eventos/$(eid)/registros/$(request.resource.data.autorId))
+          && request.resource.data.keys().hasOnly(['uid', 'autorId', 'autorNombre', 'autorBaseId', 'tipo', 'triage', 'pacientes', 'texto', 'lugar', 'geo', 'hora', 'estado'])
+          && request.resource.data.tipo in ['atencion', 'novedad', 'recursos', 'urgente']
+          && request.resource.data.texto is string && request.resource.data.texto.size() <= 1000
+          && request.resource.data.estado == 'nuevo'
+          && request.resource.data.hora == request.time;
+        allow update: if isStaff()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'respuesta', 'respPor', 'respHora'])
+          && request.resource.data.estado in ['nuevo', 'visto', 'resuelto'];
+        allow delete: if isGlobal();
       }
     }
   }

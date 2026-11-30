@@ -15,6 +15,55 @@ export const fechaHora = d => d ? fecha(d) + ' ' + hora(d) : '';
 
 export const TIPOS = ['Incendio', 'Búsqueda', 'Rescate', 'Accidente', 'Evento masivo', 'Inundación', 'Otro'];
 
+// Bases operativas de ETAC
+export const BASES_ETAC = ['Punilla', 'Capilla del Monte', 'Norte', 'Sierras Chicas', 'Traslasierras', 'Río de los Sauces', 'Alta Gracia', 'Yacanto'];
+
+// Roles · los "globales" ven y operan todas las bases
+export const ROLES = {
+  admin: 'Administrador', director: 'Director', subdirector: 'Sub Director',
+  jefe_base: 'Jefe de Base', subjefe_base: 'Sub Jefe de Base', jefe_guardia: 'Jefe de Guardia',
+};
+export const ROLES_GLOBALES = ['admin', 'director', 'subdirector'];
+export const rolNombre = r => ROLES[r === 'jefe' ? 'jefe_base' : r] || r || '';
+
+// Guardias 24 x 48 · el turno va de 08:00 a 08:00 del día siguiente
+export const GUARDIAS = ['A', 'B', 'C'];
+export function diaTurno(d = new Date()) { const x = new Date(d.getTime() - 8 * 3600000); return new Date(x.getFullYear(), x.getMonth(), x.getDate()); }
+export function isoDia(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// ref = {fecha:'AAAA-MM-DD', guardia:'A'}: ese día, desde las 08:00, estaba de turno esa guardia
+export function guardiaDeTurno(ref, d = new Date()) {
+  if (!ref?.fecha || !GUARDIAS.includes(ref.guardia)) return '';
+  const [y, m, dd] = ref.fecha.split('-').map(Number);
+  const dif = Math.round((diaTurno(d) - new Date(y, m - 1, dd)) / 86400000);
+  return GUARDIAS[(((GUARDIAS.indexOf(ref.guardia) + dif) % 3) + 3) % 3];
+}
+
+// Reportes de campo
+export const TIPOS_REPORTE = [
+  { id: 'atencion', t: 'Atención de paciente', c: '#3b82f6' },
+  { id: 'novedad', t: 'Novedad / situación', c: '#a855f7' },
+  { id: 'recursos', t: 'Pedido de recursos', c: '#f59e0b' },
+  { id: 'urgente', t: 'URGENTE', c: '#ff3b30' },
+];
+export const TRIAGE = [
+  { id: 'rojo', t: 'Rojo', c: '#ef4444' }, { id: 'amarillo', t: 'Amarillo', c: '#eab308' },
+  { id: 'verde', t: 'Verde', c: '#22c55e' }, { id: 'negro', t: 'Negro', c: '#52525b' },
+];
+export const tipoRep = id => TIPOS_REPORTE.find(t => t.id === id) || TIPOS_REPORTE[1];
+export const triageDe = id => TRIAGE.find(t => t.id === id);
+
+// Aviso sonoro corto (reportes urgentes)
+export function beep(veces = 2) {
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < veces; i++) {
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 880;
+      o.connect(g); g.connect(ac.destination); const t = ac.currentTime + i * .28;
+      g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.start(t); o.stop(t + .23);
+    }
+  } catch {}
+}
+
 // ID interno de un efectivo a partir de su DNI (evita duplicados y permite buscar por DNI)
 export async function personaId(dni) {
   const data = new TextEncoder().encode(SALT + '|' + soloDigitos(dni));
@@ -35,8 +84,9 @@ export function colorBase(bases, id) {
   return i < 0 ? '#6b6b74' : PALETA[i % PALETA.length];
 }
 export function iniciales(n) {
-  const [ap, no] = String(n || '').split(',').map(s => s.trim());
-  return ((no || '')[0] || '') + ((ap || '')[0] || '') || '?';
+  n = String(n || '').trim();
+  if (n.includes(',')) { const [ap, no] = n.split(',').map(s => s.trim()); return ((no || '')[0] || '') + ((ap || '')[0] || '') || '?'; }
+  const w = n.split(/\s+/); return ((w[0] || '')[0] || '?') + ((w[1] || '')[0] || '');
 }
 export function avatar(nombre, color) {
   return `<div class="av" style="background:${color}22;color:${color};border:1px solid ${color}55">${esc(iniciales(nombre).toUpperCase())}</div>`;
@@ -60,6 +110,8 @@ export const ic = {
   back: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>`,
   full: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`,
   clock: (s = 15) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  msg: (s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>`,
+  pin: (s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>`,
   wifi: (s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg>`,
 };
 

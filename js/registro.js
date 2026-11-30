@@ -1,54 +1,54 @@
-// Pantalla del efectivo: registro en el operativo desde el celular
+// Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, errorMsg } from './util.js';
+import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, errorMsg, TIPOS_REPORTE, TRIAGE, tipoRep, triageDe } from './util.js';
 
 const eid = new URLSearchParams(location.search).get('e');
 const app = $('#app');
 const YO_KEY = 'etac_yo';
 
 const st = {
-  ev: undefined, bases: [], padron: [], pmap: {}, regs: {}, cargado: { ev: false, padron: false, regs: false, bases: false },
+  ev: undefined, bases: [], padron: [], pmap: {}, regs: {}, reps: [], cargado: { ev: false, padron: false, regs: false, bases: false },
   paso: 'buscar', q: '', q2: '', yo: null, sel: new Set(), enviando: false, resultado: null, noSoyYo: false,
+  rep: null, unMis: null,
 };
 
 const baseNombre = id => st.bases.find(b => b.id === id)?.nombre || '—';
 const col = id => colorBase(st.bases, id);
 const listo = () => Object.values(st.cargado).every(Boolean);
+const abierto = () => st.ev?.estado === 'abierto';
 
 function evBanner() {
-  const e = st.ev; const abierto = e.estado === 'abierto';
-  return `<div class="evbanner ${abierto ? '' : 'cerrado'}">
-    <div class="row xs bb" style="letter-spacing:.08em;color:${abierto ? '#ff6b62' : 'var(--m)'}">${ic.fire(16)} ${esc(e.tipo.toUpperCase())}
-      <span class="right live ${abierto ? '' : 'off'}"><i></i>${abierto ? 'ABIERTO' : 'CERRADO'}</span></div>
+  const e = st.ev; const ab = abierto();
+  return `<div class="evbanner ${ab ? '' : 'cerrado'}">
+    <div class="row xs bb" style="letter-spacing:.08em;color:${ab ? '#ff6b62' : 'var(--m)'}">${ic.fire(16)} ${esc(e.tipo.toUpperCase())}
+      <span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'ABIERTO' : 'CERRADO'}</span></div>
     <div class="bb" style="font-size:19px;margin-top:6px">${esc(e.nombre)}</div>
     <div class="small" style="color:#c9a9a6;margin-top:4px">Convocado por Base ${esc(e.baseNombre)} · ${hora(e.inicio)} hs</div>
   </div>`;
 }
-function marco(inner) {
-  return `<div class="reg"><img class="logo" src="assets/etac.png" alt="ETAC">${inner}</div>${credit()}`;
-}
+const marco = inner => `<div class="reg"><img class="logo" src="assets/etac.png" alt="ETAC">${inner}</div>${credit()}`;
 function pantallaError(titulo, texto) {
   app.innerHTML = marco(`<div class="card pad mt20" style="text-align:center"><div class="bb" style="font-size:22px">${titulo}</div><div class="muted mt8">${texto}</div></div>`);
 }
-
 function regInfo(pid) {
   const r = st.regs[pid]; if (!r) return '';
   const por = r.porId === pid ? 'él/ella mismo/a' : (r.porNombre || 'Mesa de Comando');
   return `Ya registrado por ${esc(por.split(',')[0])} · ${hora(r.hora)}`;
 }
+const subPersona = p => `Base ${esc(baseNombre(p.baseId))}${p.guardia ? ' · Guardia ' + esc(p.guardia) : ''} · DNI ***${esc(p.dniFin)}`;
 
 function filaPersona(p, { modo = 'buscar', marcado = false } = {}) {
   const reg = !!st.regs[p.id];
-  const sub = reg ? `<span style="color:#4ade80">${regInfo(p.id)}</span>` : `DNI ***${esc(p.dniFin)}`;
   if (modo === 'buscar') {
+    const sub = reg ? `<span style="color:#4ade80">${regInfo(p.id)}</span>` : `${p.guardia ? 'Guardia ' + esc(p.guardia) + ' · ' : ''}DNI ***${esc(p.dniFin)}`;
     return `<button class="item" data-pid="${p.id}">${avatar(p.nombre, col(p.baseId))}
       <div class="grow"><div class="b ellipsis">${esc(p.nombre)}</div><div class="xs muted">${sub}</div></div>
       <span class="chip xs" style="padding:4px 10px;border-color:${col(p.baseId)}66;color:${col(p.baseId)}">${esc(baseNombre(p.baseId))}</span></button>`;
   }
   return `<button class="item ${reg ? 'dis' : ''}" data-comp="${p.id}" ${reg ? 'disabled' : ''}>
     <div class="check ${reg ? 'done' : marcado ? 'on' : ''}">${reg ? ic.check('#22c55e', 15) : marcado ? ic.check('#fff', 15) : ''}</div>
-    <div class="grow"><div class="b ellipsis" style="font-size:14.5px">${esc(p.nombre)}</div><div class="xs muted">${reg ? `<span style="color:#4ade80">${regInfo(p.id)}</span>` : 'Base ' + esc(baseNombre(p.baseId)) + ' · DNI ***' + esc(p.dniFin)}</div></div></button>`;
+    <div class="grow"><div class="b ellipsis" style="font-size:14.5px">${esc(p.nombre)}</div><div class="xs muted">${reg ? `<span style="color:#4ade80">${regInfo(p.id)}</span>` : subPersona(p)}</div></div></button>`;
 }
 
 async function buscar(q, excluir = new Set()) {
@@ -79,7 +79,7 @@ async function pintarResultados() {
   const box = $('#res'); if (!box) return;
   const q = st.q;
   const r = await buscar(q);
-  if (q !== st.q) return; // llegó otra búsqueda
+  if (q !== st.q) return;
   if (!q.trim()) { box.innerHTML = ''; return; }
   if (!r.length) {
     box.innerHTML = `<div class="card pad small muted">${soloDigitos(q).length >= 7 ? 'No encontramos ese DNI en el padrón.' : q.trim().length < 2 ? 'Seguí escribiendo…' : 'No hay coincidencias.'} Si no figurás, avisale al jefe a cargo.</div>`;
@@ -90,18 +90,20 @@ async function pintarResultados() {
 
 /* ---------- paso 2: compañeros ---------- */
 function totalARegistrar() { return (st.regs[st.yo.id] ? 0 : 1) + [...st.sel].filter(id => !st.regs[id]).length; }
-function pasoGrupo() {
+function tarjetaYo(cambiar = true) {
   const yo = st.yo; const yaReg = !!st.regs[yo.id];
-  return `${evBanner()}
-    <div class="card mt16" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-color:#14532d;background:rgba(22,163,74,.12)">
+  return `<div class="card mt16" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-color:#14532d;background:rgba(22,163,74,.12)">
       ${avatar(yo.nombre, col(yo.baseId))}<div class="grow"><div class="bb ellipsis">${esc(yo.nombre)}</div>
-      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : 'Base ' + esc(baseNombre(yo.baseId)) + ' · DNI ***' + esc(yo.dniFin)}</div></div>
-      <button class="xs muted" data-cambiar style="text-decoration:underline">Cambiar</button></div>
+      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : subPersona(yo)}</div></div>
+      ${cambiar ? `<button class="xs muted" data-cambiar style="text-decoration:underline">Cambiar</button>` : ''}</div>`;
+}
+function pasoGrupo() {
+  return `${evBanner()}${tarjetaYo()}
     <div class="bb mt24" style="font-size:19px">¿Viniste con compañeros?</div>
     <div class="small muted" style="margin-top:4px">Marcalos y los registrás a todos juntos. Si no, tocá el botón de abajo.</div>
     <div class="search mt12">${ic.search(18)}<input id="q2" class="input" style="font-size:15px;padding-top:10px;padding-bottom:10px" autocomplete="off" placeholder="Buscar compañero (cualquier base)" value="${esc(st.q2)}"></div>
     <div id="comp" class="mt12"></div>
-    <div class="stick"><button class="btn red big block" id="enviar"></button></div>`;
+    <div class="stick">${st.regs[st.yo.id] ? `<button class="btn ghost block" data-mio style="margin-bottom:10px">${ic.back()} Volver</button>` : ''}<button class="btn red big block" id="enviar"></button></div>`;
 }
 async function pintarCompaneros() {
   const box = $('#comp'); if (!box) return;
@@ -112,20 +114,20 @@ async function pintarCompaneros() {
     if (!lista.length) { box.innerHTML = `<div class="card pad small muted">Sin coincidencias.</div>`; actualizarBoton(); return; }
   } else {
     const marcados = [...st.sel].map(id => st.pmap[id]).filter(Boolean);
+    const mismaG = p => (p.guardia && p.guardia === st.yo.guardia) ? 0 : 1;
     const misma = st.padron.filter(p => p.baseId === st.yo.baseId && !ex.has(p.id) && !st.sel.has(p.id))
-      .sort((a, b) => (!!st.regs[a.id] - !!st.regs[b.id]) || a.nombre.localeCompare(b.nombre));
+      .sort((a, b) => (!!st.regs[a.id] - !!st.regs[b.id]) || (mismaG(a) - mismaG(b)) || a.nombre.localeCompare(b.nombre));
     lista = [...marcados, ...misma].slice(0, 60);
   }
-  const titulo = st.q2.trim() ? '' : `<div class="label" style="margin:2px 0 8px">${st.sel.size ? 'Marcados y ' : ''}Base ${esc(baseNombre(st.yo.baseId))}</div>`;
+  const titulo = st.q2.trim() ? '' : `<div class="label" style="margin:2px 0 8px">${st.sel.size ? 'Marcados y ' : ''}Base ${esc(baseNombre(st.yo.baseId))}${st.yo.guardia ? ' · primero Guardia ' + esc(st.yo.guardia) : ''}</div>`;
   box.innerHTML = titulo + `<div class="card list" style="overflow:hidden">${lista.map(p => filaPersona(p, { modo: 'grupo', marcado: st.sel.has(p.id) })).join('')}</div>`;
   actualizarBoton();
 }
 function actualizarBoton() {
   const b = $('#enviar'); if (!b) return;
   const n = totalARegistrar();
-  const cerrado = st.ev.estado !== 'abierto';
-  b.disabled = st.enviando || n === 0 || cerrado;
-  b.innerHTML = st.enviando ? 'Registrando…' : cerrado ? 'El evento está cerrado' : n === 0 ? 'Ya estás registrado · marcá compañeros' : `${ic.users()} Registrar ${n} efectivo${n > 1 ? 's' : ''}`;
+  b.disabled = st.enviando || n === 0 || !abierto();
+  b.innerHTML = st.enviando ? 'Registrando…' : !abierto() ? 'El evento está cerrado' : n === 0 ? 'Marcá a tus compañeros' : `${ic.users()} Registrar ${n} efectivo${n > 1 ? 's' : ''}`;
 }
 
 async function enviar() {
@@ -167,7 +169,76 @@ function pasoListo() {
     </div>
     <div class="small muted mt16" style="text-align:center;line-height:1.5">Ya figurás en la Mesa de Comando.<br>Esperá directivas del jefe a cargo.<br><b style="color:#fff">Total en el operativo: ${total}</b></div>
     ${err.length ? `<button class="btn red block mt16" data-reintentar>Reintentar los que fallaron</button>` : ''}
-    <button class="btn ghost block mt16" data-mas>Registrar a otro compañero</button>`;
+    <button class="btn ghost block mt16" data-mio>Continuar ${ic.back(16).replace('M15 5l-7 7 7 7', 'M9 5l7 7-7 7')}</button>`;
+}
+
+/* ---------- MI OPERATIVO: inicio del efectivo ya registrado ---------- */
+const ESTADO_REP = { nuevo: ['Enviado', '#9a9aa3'], visto: ['Visto por la Mesa', '#60a5fa'], resuelto: ['Resuelto', '#22c55e'] };
+function filaReporte(r) {
+  const t = tipoRep(r.tipo), tr = triageDe(r.triage), [et, ec] = ESTADO_REP[r.estado] || ESTADO_REP.nuevo;
+  return `<div class="card mt12" style="padding:12px 14px;border-left:4px solid ${t.c}">
+    <div class="row xs"><b style="color:${t.c}">${esc(t.t)}</b>${tr ? `<span class="tag" style="background:${tr.c}">${tr.t.toUpperCase()}</span>` : ''}<span class="muted right">${hora(r.hora)}</span></div>
+    <div class="small mt8" style="white-space:pre-wrap">${esc(r.texto)}</div>
+    <div class="row xs mt8"><span style="color:${ec};font-weight:700">● ${r.pendiente ? 'Enviando…' : et}</span></div>
+    ${r.respuesta ? `<div class="mt8 small" style="background:#0f2a1a;border:1px solid #166534;border-radius:10px;padding:8px 10px"><b style="color:#86efac">Mesa de Comando:</b> ${esc(r.respuesta)}</div>` : ''}
+  </div>`;
+}
+function pasoMio() {
+  const reps = st.reps.slice().sort((a, b) => b.hora - a.hora);
+  return `${evBanner()}${tarjetaYo()}
+    ${abierto() ? `<button class="btn red big block mt20" data-reportar>${ic.msg(20)} Enviar reporte a Mesa de Comando</button>
+    <div class="row mt12" style="gap:10px"><button class="btn ghost grow" data-urgente style="border-color:#7f1d1d;color:#fca5a5">URGENTE</button><button class="btn ghost grow" data-comp-add>${ic.users(18)} Registrar compañeros</button></div>` : ''}
+    <div class="label mt24">Mis reportes (${reps.length})</div>
+    ${reps.length ? reps.map(filaReporte).join('') : `<div class="card pad mt12 small muted">Todavía no enviaste reportes. Usalo para avisar una atención, una novedad o pedir recursos.</div>`}`;
+}
+
+/* ---------- REPORTE ---------- */
+function pasoReporte() {
+  const r = st.rep;
+  return `${tarjetaYo(false)}
+    <div class="bb mt20" style="font-size:22px">Reporte a Mesa de Comando</div>
+    <div class="label mt16">Tipo</div>
+    <div class="chips mt8">${TIPOS_REPORTE.map(t => `<button class="chip ${r.tipo === t.id ? 'on' : ''}" data-tipo="${t.id}" style="${r.tipo === t.id ? `background:${t.c};border-color:${t.c}` : ''}">${t.t}</button>`).join('')}</div>
+    ${r.tipo === 'atencion' ? `<div class="label mt16">Triage</div>
+      <div class="chips mt8">${TRIAGE.map(t => `<button class="chip" data-tri="${t.id}" style="${r.triage === t.id ? `background:${t.c};border-color:${t.c};color:#fff` : `border-color:${t.c}88`}">${t.t}</button>`).join('')}</div>
+      <label class="field"><span class="label">Cantidad de pacientes</span><input class="input" id="rpac" type="number" min="1" max="999" inputmode="numeric" value="${r.pacientes ?? ''}" placeholder="1"></label>` : ''}
+    <label class="field"><span class="label">Detalle</span><textarea class="input" id="rtxt" rows="4" maxlength="1000" placeholder="${r.tipo === 'atencion' ? 'Ej: masculino ~40 años, inhalación de humo, consciente, saturación 92%. Solicito traslado.' : r.tipo === 'recursos' ? 'Ej: necesitamos agua para 8 personas y 2 mochilas.' : 'Contá qué pasa'}">${esc(r.texto)}</textarea></label>
+    <label class="field"><span class="label">Lugar / sector</span><input class="input" id="rlug" maxlength="120" placeholder="Ej: Sector norte, puesto 3" value="${esc(r.lugar)}"></label>
+    <button class="btn ghost block mt12" data-gps style="${r.geo ? 'border-color:#166534;color:#86efac' : ''}">${ic.pin()} ${r.geo ? `Ubicación agregada (±${Math.round(r.geo.acc)} m)` : r.buscandoGps ? 'Buscando ubicación…' : 'Agregar mi ubicación GPS'}</button>
+    <div id="rerr" class="small mt12" style="color:#f87171"></div>
+    <div class="stick"><button class="btn red big block" id="renviar" ${st.enviando ? 'disabled' : ''}>${st.enviando ? 'Enviando…' : ic.msg(20) + ' Enviar a Mesa de Comando'}</button>
+    <button class="btn ghost block mt12" data-mio>Cancelar</button></div>`;
+}
+function leerFormReporte() {
+  const r = st.rep;
+  r.texto = $('#rtxt')?.value ?? r.texto; r.lugar = $('#rlug')?.value ?? r.lugar;
+  const pac = $('#rpac'); if (pac) r.pacientes = pac.value ? Math.max(1, Math.min(999, parseInt(pac.value, 10))) : null;
+}
+async function enviarReporte() {
+  leerFormReporte();
+  const r = st.rep;
+  const err = t => { const e = $('#rerr'); if (e) e.textContent = t; };
+  if (!r.texto.trim()) return err('Escribí el detalle del reporte.');
+  if (r.tipo === 'atencion' && !r.triage) return err('Elegí el color de triage.');
+  st.enviando = true; render();
+  try {
+    const res = await db.enviarReporte(eid, {
+      autorId: st.yo.id, autorNombre: st.yo.nombre, autorBaseId: st.yo.baseId,
+      tipo: r.tipo, triage: r.tipo === 'atencion' ? r.triage : '', pacientes: r.tipo === 'atencion' ? (r.pacientes || 1) : null,
+      texto: r.texto.trim(), lugar: r.lugar.trim(), geo: r.geo || null,
+    });
+    toast(res.pendiente ? 'Sin señal: el reporte se envía solo al volver la conexión' : 'Reporte enviado a la Mesa de Comando', res.pendiente ? 'info' : 'ok');
+    st.rep = null; st.paso = 'mio';
+  } catch (e) { toast(String(e?.code || '').includes('permission') ? 'No se pudo enviar: el evento está cerrado o no figurás registrado.' : errorMsg(e), 'err'); }
+  finally { st.enviando = false; render(); }
+}
+function pedirGps() {
+  if (!navigator.geolocation) return toast('Este celular no permite obtener la ubicación', 'err');
+  leerFormReporte(); st.rep.buscandoGps = true; render();
+  navigator.geolocation.getCurrentPosition(p => {
+    st.rep.geo = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: p.coords.accuracy || 0 };
+    st.rep.buscandoGps = false; if (st.paso === 'reporte') { leerFormReporte(); render(); }
+  }, () => { st.rep.buscandoGps = false; toast('No se pudo obtener la ubicación. Revisá el permiso de GPS.', 'err'); if (st.paso === 'reporte') render(); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
 }
 
 /* ---------- render ---------- */
@@ -175,15 +246,24 @@ function render() {
   if (!eid) return pantallaError('Link incompleto', 'Pedile al jefe a cargo el link o el QR del evento.');
   if (!listo()) return;
   if (st.ev === null) return pantallaError('Evento no encontrado', 'El link no es válido o el evento fue eliminado. Pedile el QR al jefe a cargo.');
-  if (st.ev.estado !== 'abierto' && st.paso !== 'listo') {
-    app.innerHTML = marco(`${evBanner()}<div class="card pad mt16" style="text-align:center"><div class="bb" style="font-size:20px">Este evento está cerrado</div><div class="muted mt8 small">Ya no se aceptan registros. Si tenés que registrarte, consultá con el jefe a cargo.</div></div>`);
-    return;
+  if (!abierto() && !['listo', 'mio'].includes(st.paso)) {
+    if (st.yo && st.regs[st.yo.id]) { st.paso = 'mio'; }
+    else {
+      app.innerHTML = marco(`${evBanner()}<div class="card pad mt16" style="text-align:center"><div class="bb" style="font-size:20px">Este evento está cerrado</div><div class="muted mt8 small">Ya no se aceptan registros. Si tenés que registrarte, consultá con el jefe a cargo.</div></div>`);
+      return;
+    }
   }
-  if (st.paso === 'buscar') { app.innerHTML = marco(pasoBuscar()); bindBuscar(); pintarResultados(); }
-  else if (st.paso === 'grupo') { app.innerHTML = marco(pasoGrupo()); bindGrupo(); pintarCompaneros(); }
-  else if (st.paso === 'listo') { app.innerHTML = marco(pasoListo()); bindListo(); window.scrollTo(0, 0); }
+  const pasos = { buscar: [pasoBuscar, bindBuscar, pintarResultados], grupo: [pasoGrupo, bindGrupo, pintarCompaneros], listo: [pasoListo, bindComun], mio: [pasoMio, bindComun], reporte: [pasoReporte, bindReporte] };
+  const [html, bind, despues] = pasos[st.paso];
+  app.innerHTML = marco(html()); bind(); despues && despues();
 }
-function elegirYo(pid) { st.yo = st.pmap[pid]; st.paso = 'grupo'; st.sel = new Set(); st.q2 = ''; render(); window.scrollTo(0, 0); }
+function irA(paso) { st.paso = paso; render(); window.scrollTo(0, 0); }
+function setYo(pid) {
+  st.yo = st.pmap[pid]; st.sel = new Set(); st.q2 = '';
+  st.unMis && st.unMis();
+  st.unMis = db.watchMisReportes(eid, r => { st.reps = r; if (st.paso === 'mio') render(); });
+  irA(st.regs[pid] ? 'mio' : 'grupo');
+}
 
 function bindBuscar() {
   const q = $('#q');
@@ -194,14 +274,14 @@ function bindBuscar() {
   app.onclick = e => {
     const b = e.target.closest('[data-pid],[data-soy],[data-nosoy]'); if (!b) return;
     if (b.dataset.nosoy !== undefined) { st.noSoyYo = true; render(); return; }
-    elegirYo(b.dataset.pid || b.dataset.soy);
+    setYo(b.dataset.pid || b.dataset.soy);
   };
 }
 function bindGrupo() {
   const q = $('#q2');
   q.oninput = () => { st.q2 = q.value; pintarCompaneros(); };
   app.onclick = e => {
-    if (e.target.closest('[data-cambiar]')) { st.paso = 'buscar'; st.noSoyYo = true; st.q = ''; render(); return; }
+    if (bindComunClick(e)) return;
     if (e.target.closest('#enviar')) { enviar(); return; }
     const c = e.target.closest('[data-comp]'); if (!c || c.disabled) return;
     const id = c.dataset.comp;
@@ -210,23 +290,40 @@ function bindGrupo() {
     pintarCompaneros();
   };
 }
-function bindListo() {
+function bindComunClick(e) {
+  if (e.target.closest('[data-cambiar]')) { st.noSoyYo = true; st.q = ''; irA('buscar'); return true; }
+  if (e.target.closest('[data-mio]')) { st.rep = null; st.resultado = null; irA('mio'); return true; }
+  if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); return true; }
+  if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
+  if (e.target.closest('[data-comp-add]')) { irA('grupo'); return true; }
+  return false;
+}
+function bindComun() {
   app.onclick = e => {
-    if (e.target.closest('[data-mas]')) { st.paso = 'grupo'; st.resultado = null; render(); }
+    if (bindComunClick(e)) return;
     if (e.target.closest('[data-reintentar]')) {
       const fallidos = st.resultado.res.filter(r => !r.ok && !r.duplicado).map(r => r.id);
-      st.paso = 'grupo'; fallidos.forEach(id => id !== st.yo.id && st.sel.add(id)); render(); enviar();
+      fallidos.forEach(id => id !== st.yo.id && st.sel.add(id)); st.paso = 'grupo'; render(); enviar();
     }
+  };
+}
+function bindReporte() {
+  app.onclick = e => {
+    if (bindComunClick(e)) return;
+    const t = e.target.closest('[data-tipo]'); if (t) { leerFormReporte(); st.rep.tipo = t.dataset.tipo; render(); return; }
+    const tr = e.target.closest('[data-tri]'); if (tr) { leerFormReporte(); st.rep.triage = tr.dataset.tri; render(); return; }
+    if (e.target.closest('[data-gps]')) { pedirGps(); return; }
+    if (e.target.closest('#renviar')) enviarReporte();
   };
 }
 
 // Actualizaciones en vivo sin perder lo que se está escribiendo
 function refrescar() {
-  if (!listo()) return render();
-  if (!$('.reg')) return render();
-  if (st.ev && st.ev.estado !== 'abierto' && st.paso !== 'listo') return render();
+  if (!listo() || !$('.reg')) return render();
+  if (st.ev && !abierto() && !['listo', 'mio'].includes(st.paso)) return render();
   if (st.paso === 'buscar') pintarResultados();
   else if (st.paso === 'grupo') pintarCompaneros();
+  else if (st.paso === 'mio') render();
 }
 
 /* ---------- inicio ---------- */

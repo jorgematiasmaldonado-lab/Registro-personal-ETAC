@@ -166,3 +166,14 @@ button.baserow:hover{background:#1a1a1e}
   #print .phead{display:flex;align-items:center;gap:16px;border-bottom:2px solid #E3241B;padding-bottom:10px;margin-bottom:12px}
   #print .phead img{height:44px;background:#000;padding:6px;border-radius:6px}
 }
+textarea.input{resize:vertical;min-height:96px;font-family:inherit;line-height:1.45}
+.tabs{display:flex;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--b)}
+.tabs button{padding:10px 14px;font-weight:700;color:var(--m);border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;gap:8px;align-items:center}
+.tabs button.on{color:#fff;border-color:var(--red)}
+.badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red);color:#fff;font-size:12px;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.rep{padding:14px 16px;border-bottom:1px solid #1f1f24;border-left:4px solid transparent}
+.rep.nuevo{background:rgba(227,36,27,.07)}
+.rep.urg{background:rgba(255,59,48,.14);animation:urg 1.2s ease-in-out 3}
+@keyframes urg{50%{background:rgba(255,59,48,.32)}}
+.gchip{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border-radius:6px;font-size:12px;font-weight:800;background:#26262b;color:#e5e5ea}
+.gchip.turno{background:#14532d;color:#86efac}
