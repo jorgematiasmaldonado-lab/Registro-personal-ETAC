@@ -860,7 +860,7 @@ function modalBase(b) {
 function modalUsuario(u, previsto) {
   const d = u || previsto || {};
   const m = modal(`<h2>${u ? 'Editar usuario' : 'Nuevo usuario'}</h2>
-    <label class="field"><span class="label">Nombre</span><input class="input" id="un" value="${esc(d.nombre || '')}" placeholder="Ej: Saavedra Maximiliano"></label>
+    <label class="field"><span class="label">Nombre</span><input class="input" id="un" value="${esc(d.nombre || '')}" placeholder="Ej: Apellido Nombre"></label>
     ${u ? `<div class="small muted mt12">${esc(u.email)}</div>` : `<label class="field"><span class="label">Email</span><input class="input" id="ue" type="email" autocomplete="off"></label>
     <label class="field"><span class="label">Contraseña inicial</span><input class="input" id="up" type="text" placeholder="Mínimo 6 caracteres" autocomplete="off"></label>`}
     <label class="field"><span class="label">Rol</span><select class="input" id="ur">${ROL_ORDEN.map(r => `<option value="${r}" ${(d.rol || 'jefe_base') === r ? 'selected' : ''}>${ROLES[r]}</option>`).join('')}</select></label>
