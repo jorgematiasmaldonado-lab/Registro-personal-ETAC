@@ -26,6 +26,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - El efectivo ve su sector en el celular y el celular vibra si cambia.
 - Mapa con los reportes que tienen GPS, con vista de calles y satélite.
 - Instructivo de una página para efectivos y guía para jefes terminados.
+- El Administrador puede eliminar eventos con todos sus datos, confirmando con el código.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.

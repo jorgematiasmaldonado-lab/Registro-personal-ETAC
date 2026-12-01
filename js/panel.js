@@ -238,6 +238,7 @@ function vistaPanel(root, eid) {
         <button class="btn ghost sm" data-a="excel">${ic.dl()} Excel</button>
         <button class="btn ghost sm" data-a="print">${ic.print()} Imprimir</button>
         ${puede ? (ab ? `<button class="btn red sm" data-a="cerrar">Cerrar evento</button>` : `<button class="btn ghost sm" data-a="reabrir">Reabrir</button>`) : ''}
+        ${esAdmin() ? `<button class="iconbtn" data-a="borrar" title="Eliminar evento (sólo Administrador)" style="color:#f87171">${ic.trash(19)}</button>` : ''}
       </div></div>`;
   }
   function esqueleto() {
@@ -442,6 +443,7 @@ function vistaPanel(root, eid) {
     if (a === 'cerrar' && await confirmar('¿Cerrar el evento? Ya no se aceptarán registros ni reportes nuevos.', { ok: 'Cerrar evento', peligro: true })) {
       try { await db.setEstadoEvento(eid, 'cerrado'); toast('Evento cerrado', 'info'); } catch (er) { toast(errorMsg(er), 'err'); }
     }
+    if (a === 'borrar') { modalBorrarEvento(ev, regs, reps, asig); return; }
     if (a === 'reabrir' && await confirmar('¿Reabrir el evento para aceptar registros?', { ok: 'Reabrir' })) {
       try { await db.setEstadoEvento(eid, 'abierto'); } catch (er) { toast(errorMsg(er), 'err'); }
     }
@@ -449,6 +451,31 @@ function vistaPanel(root, eid) {
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', '*'].includes(kind)) todo(); },
     unmount() { unEv(); unRegs(); unReps(); unAsig(); clearInterval(tick); mapa?.m?.remove(); },
+  };
+}
+
+// Eliminar un evento: sólo Administrador, con confirmación escribiendo el código
+function modalBorrarEvento(ev, regs, reps, asig) {
+  const m = modal(`<h2 style="color:#fca5a5">Eliminar evento</h2>
+    <div class="mt12"><b>${esc(ev.nombre)}</b> <span class="muted">· ${esc(ev.tipo)} · Base ${esc(ev.baseNombre)} · ${fechaHora(ev.inicio)}</span></div>
+    <div class="card pad mt16 small" style="border-color:#7f1d1d;background:#2a0f0f;line-height:1.6">Se borran para siempre <b>${regs.length} registro${regs.length === 1 ? '' : 's'}</b>, <b>${reps.length} reporte${reps.length === 1 ? '' : 's'}</b> y las asignaciones de sector. No se puede deshacer.${ev.estado === 'abierto' ? '<br><b>El evento está abierto:</b> los efectivos que tengan el link ya no van a poder usarlo.' : ''}</div>
+    ${regs.length || reps.length ? `<button class="btn ghost block mt16" data-x-excel>${ic.dl()} Descargar el Excel antes de borrar</button>` : ''}
+    <label class="field"><span class="label">Para confirmar, escribí el código del evento: ${esc(ev.id)}</span><input class="input" id="bcod" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.15em;font-weight:800"></label>
+    <div id="berr2" class="small mt12" style="color:#f87171"></div>
+    <div class="row mt16" style="justify-content:flex-end;gap:10px"><button class="btn ghost" data-no>Cancelar</button><button class="btn red" data-si disabled>${ic.trash(17)} Eliminar evento</button></div>`);
+  const inp = $('#bcod', m.el), si = m.el.querySelector('[data-si]');
+  inp.oninput = () => { si.disabled = inp.value.trim().toUpperCase() !== ev.id; };
+  setTimeout(() => inp.focus(), 50);
+  m.el.onclick = async e => {
+    if (e.target.closest('[data-x-excel]')) return exportarEvento(ev, regs, reps, asig);
+    if (e.target.closest('[data-no]')) return m.close();
+    if (e.target.closest('[data-si]') && !si.disabled) {
+      si.disabled = true; si.textContent = 'Eliminando…';
+      try {
+        await db.borrarEvento(ev.id, n => { si.textContent = `Eliminando… ${n}`; });
+        m.close(); toast('Evento eliminado', 'info'); location.hash = '#/eventos';
+      } catch (er) { $('#berr2', m.el).textContent = errorMsg(er); si.disabled = false; si.innerHTML = `${ic.trash(17)} Eliminar evento`; }
+    }
   };
 }
 

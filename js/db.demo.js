@@ -166,6 +166,7 @@ export async function crearEvento(d) {
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
 export async function setWhatsappEvento(id, whatsapp) { S.eventos[id].whatsapp = whatsapp; cambio(); }
+export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; cambio(); }
 export async function setEstadoEvento(id, estado) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }); cambio(); }
 
 /* ---------- registros ---------- */

@@ -4,7 +4,7 @@ import { firebaseConfig } from './config.js';
 import { norm, personaId, soloDigitos } from './util.js';
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, signInAnonymously, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, serverTimestamp, writeBatch, deleteField } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, serverTimestamp, writeBatch, deleteField, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -146,6 +146,19 @@ export async function crearEvento(d) {
   throw new Error('No se pudo generar el código del evento');
 }
 export const setWhatsappEvento = (id, whatsapp) => updateDoc(doc(fs, 'eventos', id), { whatsapp });
+// Borra el evento con todos sus registros, reportes y asignaciones (sólo Administrador)
+export async function borrarEvento(eid, progreso) {
+  let total = 0;
+  for (const sub of ['registros', 'reportes', 'asignaciones']) {
+    const snap = await getDocs(collection(fs, 'eventos', eid, sub));
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const b = writeBatch(fs);
+      snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+      await b.commit(); total += Math.min(400, snap.docs.length - i); progreso && progreso(total);
+    }
+  }
+  await deleteDoc(doc(fs, 'eventos', eid));
+}
 export const setEstadoEvento = (id, estado) => updateDoc(doc(fs, 'eventos', id), { estado, cierre: estado === 'cerrado' ? serverTimestamp() : null });
 
 /* ---------- registros ---------- */
