@@ -19,6 +19,8 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Se actualizó la versión de la app instalada para que tome la nueva configuración.
 - Se activó el ingreso, se creó la base de datos y se publicaron las reglas.
 - Se creó el usuario Administrador y el ingreso funciona en la página publicada.
+- Primera prueba real: evento, registro y reporte por WhatsApp funcionando.
+- El reporte ahora toma la ubicación GPS solo y la manda por WhatsApp con link al mapa.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.

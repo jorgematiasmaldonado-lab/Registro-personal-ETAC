@@ -222,7 +222,7 @@ function pasoReporte() {
       <label class="field"><span class="label">Cantidad de pacientes</span><input class="input" id="rpac" type="number" min="1" max="999" inputmode="numeric" value="${r.pacientes ?? ''}" placeholder="1"></label>` : ''}
     <label class="field"><span class="label">Detalle</span><textarea class="input" id="rtxt" rows="4" maxlength="1000" placeholder="${r.tipo === 'atencion' ? 'Ej: masculino ~40 años, inhalación de humo, consciente, saturación 92%. Solicito traslado.' : r.tipo === 'recursos' ? 'Ej: necesitamos agua para 8 personas y 2 mochilas.' : 'Contá qué pasa'}">${esc(r.texto)}</textarea></label>
     <label class="field"><span class="label">Lugar / sector</span><input class="input" id="rlug" maxlength="120" placeholder="Ej: Sector norte, puesto 3" value="${esc(r.lugar)}"></label>
-    <button class="btn ghost block mt12" data-gps style="${r.geo ? 'border-color:#166534;color:#86efac' : ''}">${ic.pin()} ${r.geo ? `Ubicación agregada (±${Math.round(r.geo.acc)} m)` : r.buscandoGps ? 'Buscando ubicación…' : 'Agregar mi ubicación GPS'}</button>
+    <button class="btn ghost block mt12" data-gps style="${r.geo ? 'border-color:#166534;color:#86efac' : ''}">${ic.pin()} ${r.geo ? `Ubicación agregada (±${Math.round(r.geo.acc)} m)` : r.buscandoGps ? 'Buscando ubicación…' : r.gpsError ? 'Reintentar ubicación GPS' : 'Agregar mi ubicación GPS'}</button>
     <div id="rerr" class="small mt12" style="color:#f87171"></div>
     <div class="stick"><button class="btn red big block" id="renviar" ${st.enviando ? 'disabled' : ''}>${st.enviando ? 'Enviando…' : ic.msg(20) + ' Enviar a Mesa de Comando'}</button>
     <button class="btn green block mt12" id="rwa" ${st.enviando ? 'disabled' : ''}>${ic.share()} Enviar por WhatsApp${st.ev.whatsapp ? ' a la Mesa' : ''}</button>
@@ -243,7 +243,7 @@ function validarReporte() {
   return true;
 }
 function textoWhatsApp(r) {
-  const t = tipoRep(r.tipo), tr = triageDe(r.triage);
+  const t = tipoRep(r.tipo), tr = r.tipo === 'atencion' ? triageDe(r.triage) : null;
   const l = [`${r.tipo === 'urgente' ? '🚨 URGENTE · ' : ''}*ETAC · REPORTE DE CAMPO*`,
     `*Evento:* ${st.ev.nombre} (${st.ev.id || eid})`,
     `*Tipo:* ${t.t}${tr ? ` · Triage *${tr.t.toUpperCase()}*` : ''}${r.tipo === 'atencion' ? ` · ${r.pacientes || 1} paciente${(r.pacientes || 1) > 1 ? 's' : ''}` : ''}`,
@@ -257,9 +257,23 @@ function textoWhatsApp(r) {
 }
 function enviarPorWhatsApp() {
   if (!validarReporte()) return;
+  // Todavía buscando GPS: se ofrece esperar la ubicación o mandar sin ella
+  if (!st.rep.geo && st.rep.buscandoGps) return esperarGpsWhatsApp();
   // Se abre WhatsApp en el mismo toque (si no, el celular lo bloquea) y además se guarda en la app
   window.open(waLink(st.ev.whatsapp || '', textoWhatsApp(st.rep)), '_blank');
   enviarReporte(true);
+}
+function esperarGpsWhatsApp() {
+  const rep = st.rep;
+  const m = modal(`<h2>Buscando tu ubicación…</h2><div class="small muted mt8">Tarda unos segundos, más si estás bajo árboles o sin señal. Funciona sin internet.</div>
+    <a class="btn green big block mt20" id="wacon" target="_blank" rel="noopener" style="opacity:.5;pointer-events:none">${ic.pin()} Esperando GPS…</a>
+    <a class="btn ghost block mt12" id="wasin" target="_blank" rel="noopener" href="${waLink(st.ev.whatsapp || '', textoWhatsApp(rep))}">Enviar ya, sin ubicación</a>`, { onClose: () => clearInterval(iv) });
+  const iv = setInterval(() => {
+    const b = $('#wacon', m.el); if (!b) return clearInterval(iv);
+    if (rep.geo) { b.href = waLink(st.ev.whatsapp || '', textoWhatsApp(rep)); b.style.cssText = ''; b.innerHTML = `${ic.share()} Enviar con ubicación (±${Math.round(rep.geo.acc)} m)`; clearInterval(iv); }
+    else if (!rep.buscandoGps) { b.innerHTML = 'No se pudo obtener la ubicación'; clearInterval(iv); }
+  }, 400);
+  m.el.addEventListener('click', e => { if (e.target.closest('a[href]')) { setTimeout(() => { m.close(); enviarReporte(true); }, 200); } });
 }
 function ofrecerWhatsApp(texto) {
   const m = modal(`<h2>Sin señal de datos</h2><div class="mt12">El reporte quedó guardado y se envía solo cuando vuelva la conexión.</div>
@@ -286,13 +300,25 @@ async function enviarReporte(viaWA = false) {
   } catch (e) { toast(String(e?.code || '').includes('permission') ? 'No se pudo enviar: el evento está cerrado o no figurás registrado.' : errorMsg(e), 'err'); }
   finally { st.enviando = false; render(); }
 }
-function pedirGps() {
-  if (!navigator.geolocation) return toast('Este celular no permite obtener la ubicación', 'err');
-  leerFormReporte(); st.rep.buscandoGps = true; render();
+// Ubicación GPS: se pide sola al abrir el reporte (funciona sin internet, usa los satélites)
+let ultimaGeo = null; // última ubicación conseguida, se reutiliza 5 minutos
+function pedirGps(silencioso = false) {
+  if (!navigator.geolocation) { if (!silencioso) toast('Este celular no permite obtener la ubicación', 'err'); return; }
+  const rep = st.rep; if (!rep) return;
+  if (ultimaGeo && Date.now() - ultimaGeo.t < 5 * 60000 && !rep.geo) rep.geo = ultimaGeo.geo;
+  if (st.paso === 'reporte') leerFormReporte();
+  rep.buscandoGps = true; if (st.paso === 'reporte') render();
   navigator.geolocation.getCurrentPosition(p => {
-    st.rep.geo = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: p.coords.accuracy || 0 };
-    st.rep.buscandoGps = false; if (st.paso === 'reporte') { leerFormReporte(); render(); }
-  }, () => { st.rep.buscandoGps = false; toast('No se pudo obtener la ubicación. Revisá el permiso de GPS.', 'err'); if (st.paso === 'reporte') render(); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    const geo = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: p.coords.accuracy || 0 };
+    ultimaGeo = { geo, t: Date.now() };
+    // quedarse con la más precisa
+    if (!rep.geo || geo.acc <= rep.geo.acc || Date.now() - (rep.geoT || 0) > 60000) { rep.geo = geo; rep.geoT = Date.now(); }
+    rep.buscandoGps = false; if (st.paso === 'reporte' && st.rep === rep) { leerFormReporte(); render(); }
+  }, () => {
+    rep.buscandoGps = false; rep.gpsError = true;
+    if (!silencioso) toast('No se pudo obtener la ubicación. Activá el GPS y dale permiso a la app.', 'err');
+    if (st.paso === 'reporte' && st.rep === rep) { leerFormReporte(); render(); }
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 }
 
 /* ---------- render ---------- */
@@ -349,7 +375,7 @@ function bindGrupo() {
 function bindComunClick(e) {
   if (e.target.closest('[data-cambiar]')) { st.noSoyYo = true; st.q = ''; irA('buscar'); return true; }
   if (e.target.closest('[data-mio]')) { st.rep = null; st.resultado = null; irA('mio'); return true; }
-  if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); return true; }
+  if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); pedirGps(true); return true; }
   if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
   if (e.target.closest('[data-comp-add]')) { irA('grupo'); return true; }
   if (e.target.closest('[data-instalar]')) { instalarApp(); return true; }
