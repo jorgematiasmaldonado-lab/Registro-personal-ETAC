@@ -11,7 +11,7 @@
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
 
 ## Avance
-**85 %** · **Fase 5 — Sectores, mapa e instructivos.**
+**90 %** · **Fase 5 — Sectores, mapa e instructivos.**
 
 ## Último trabajo hecho
 - Se creó el proyecto de Firebase etac-operativos.
@@ -25,6 +25,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Asignación de sectores y tareas desde la Mesa, también a varios efectivos juntos.
 - El efectivo ve su sector en el celular y el celular vibra si cambia.
 - Mapa con los reportes que tienen GPS, con vista de calles y satélite.
+- Instructivo de una página para efectivos y guía para jefes terminados.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.
@@ -43,5 +44,4 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 ## Próximos pasos
 - Cargar las bases, las autoridades y el padrón desde la app.
 - Publicar las reglas nuevas de Firebase (sectores).
-- Terminar el instructivo para efectivos y la guía para jefes.
 - Hacer una prueba real en un operativo.
