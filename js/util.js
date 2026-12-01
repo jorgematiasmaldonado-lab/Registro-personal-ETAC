@@ -227,3 +227,24 @@ export async function instalarApp() {
 export function registrarSW() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e));
 }
+
+/* ---------- Sectores y tareas ---------- */
+export const SECTORES_NUM = [1, 2, 3, 4, 5, 6];
+export const SUBSECTORES = ['A', 'B', 'C'];
+export const PARTES_INCENDIO = ['Cabeza', 'Cola', 'Flanco izquierdo', 'Flanco derecho', 'Flanco izquierdo/cola', 'Flanco derecho/cola'];
+export const CARDINALES = ['N', 'S', 'E', 'O', 'NE', 'NO', 'SE', 'SO'];
+export const TAREAS = ['Línea de ataque', 'Liquidación', 'Guardia de cenizas', 'Vigilancia', 'Sanidad', 'Logística', 'Abastecimiento de agua', 'Comunicaciones', 'Chofer', 'Reserva'];
+// det = {s, sub, parte, card, propio} → "Sector 2B · Flanco izquierdo · NO"
+export function etiquetaSector(det = {}) {
+  const p = [];
+  if (det.s) p.push('Sector ' + det.s + (det.sub || ''));
+  if (det.propio) p.push(det.propio);
+  if (det.parte) p.push(det.parte);
+  if (det.card) p.push(det.card);
+  return p.join(' · ');
+}
+// color estable por texto (para chips y mapa)
+export function colorTexto(t) {
+  let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALETA[h % PALETA.length];
+}

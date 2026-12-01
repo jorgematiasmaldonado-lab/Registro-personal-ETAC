@@ -47,6 +47,17 @@ En la Mesa de Comando aparecen al instante (aviso sonoro y en rojo si son urgent
 Al abrir el evento (o con “cambiar” en el panel) se carga el **WhatsApp de la Mesa de Comando**. En el formulario de reporte, el efectivo puede tocar **“Enviar por WhatsApp a la Mesa”**: se abre WhatsApp con el reporte armado (tipo, triage, detalle, lugar, link de Google Maps con el GPS, nombre, base y guardia). WhatsApp lo envía apenas hay un mínimo de señal. El reporte también queda cargado en la app.
 Si el envío por la app queda en espera por falta de datos, la app ofrece mandarlo por WhatsApp.
 
+## Sectores y tareas
+Desde el panel se asigna a cada efectivo (o a varios juntos, tildándolos) un **sector** y una **tarea**:
+- Sector 1 a 6, con subdivisión opcional A/B/C (ej. Sector 2B)
+- Parte del incendio: cabeza, cola, flancos
+- Punto cardinal: N, S, E, O, NE, NO, SE, SO
+- Sectores propios del evento que escribe el jefe (ej. Puesto sanitario)
+Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asignación en el celular (vibra si cambia) y sale en el WhatsApp, el Excel y el parte.
+
+## Mapa
+Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
+
 ## Puesta en marcha real (Firebase)
 
 1. **Crear proyecto** en https://console.firebase.google.com (ej: `etac-operativos`).
@@ -83,6 +94,7 @@ padronDni/{pid}            dni                                   (sólo usuarios
 publico/padron             lista {pid: [nombre, baseId, dniFin, guardia]}
 eventos/{codigo}           tipo, nombre, baseId, baseNombre, creadoPor, whatsapp, estado, inicio, cierre
   registros/{pid}          nombre, baseId, baseNombre, hora, porId, porNombre
+  asignaciones/{pid}       sector, tarea, det, por, hora
   reportes/{id}            uid, autorId, autorNombre, autorBaseId, tipo, triage, pacientes,
                            texto, lugar, geo, hora, estado, respuesta, respPor, respHora
 ```
@@ -95,5 +107,6 @@ js/config.js        ← completar con Firebase
 js/db.firebase.js   datos en Firebase      js/db.demo.js   datos ficticios (demo)
 js/panel.js         Mesa de Comando        js/registro.js  celular del efectivo
 js/qr.js            QR (MIT, K. Arase)     js/util.js      utilidades
+js/vendor/leaflet.esm.js  mapas (Leaflet 1.9.4, BSD-2)  css/leaflet.css
 ```
 Librerías externas: Firebase 10 y SheetJS (sólo Excel; sin conexión exporta CSV).

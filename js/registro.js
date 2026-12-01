@@ -15,8 +15,18 @@ const YO_KEY = 'etac_yo';
 const st = {
   ev: undefined, bases: [], padron: [], pmap: {}, regs: {}, reps: [], cargado: { ev: false, padron: false, regs: false, bases: false },
   paso: 'buscar', q: '', q2: '', yo: null, sel: new Set(), enviando: false, resultado: null, noSoyYo: false,
-  rep: null, unMis: null,
+  rep: null, unMis: null, asig: {}, asigCargada: false,
 };
+const miAsig = () => st.yo ? st.asig[st.yo.id] : null;
+function tarjetaAsignacion() {
+  const a = miAsig();
+  if (!a) return `<div class="card mt12 small muted" style="padding:12px 14px">${ic.pin(15)} Todavía no tenés sector asignado. Esperá indicaciones de la Mesa de Comando.</div>`;
+  return `<div class="card mt12" id="miasig" style="padding:14px 16px;border-color:#1e3a8a;background:linear-gradient(135deg,#0f1d3d,#141417)">
+    <div class="label" style="color:#93c5fd">${ic.pin(14)} Tu asignación</div>
+    ${a.sector ? `<div class="bb mt8" style="font-size:22px">${esc(a.sector)}</div>` : ''}
+    ${a.tarea ? `<div class="mt8" style="font-size:16px">Tarea: <b>${esc(a.tarea)}</b></div>` : ''}
+    <div class="xs muted mt8">Asignado ${hora(a.hora)} hs${a.por ? ' por ' + esc(a.por) : ''}</div></div>`;
+}
 
 const baseNombre = id => st.bases.find(b => b.id === id)?.nombre || '—';
 const col = id => colorBase(st.bases, id);
@@ -202,7 +212,7 @@ function filaReporte(r) {
 }
 function pasoMio() {
   const reps = st.reps.slice().sort((a, b) => b.hora - a.hora);
-  return `${evBanner()}${tarjetaYo()}
+  return `${evBanner()}${tarjetaYo()}${tarjetaAsignacion()}
     ${abierto() ? `<button class="btn red big block mt20" data-reportar>${ic.msg(20)} Enviar reporte a Mesa de Comando</button>
     <div class="row mt12" style="gap:10px"><button class="btn ghost grow" data-urgente style="border-color:#7f1d1d;color:#fca5a5">URGENTE</button><button class="btn ghost grow" data-comp-add>${ic.users(18)} Registrar compañeros</button></div>` : ''}
     <div class="label mt24">Mis reportes (${reps.length})</div>
@@ -258,6 +268,7 @@ function textoWhatsApp(r) {
   if (r.lugar.trim()) l.push(`*Lugar:* ${r.lugar.trim()}`);
   if (r.geo) l.push(`*GPS:* ${r.geo.lat},${r.geo.lng} (±${Math.round(r.geo.acc)} m) https://maps.google.com/?q=${r.geo.lat},${r.geo.lng}`);
   l.push(`*Efectivo:* ${st.yo.nombre} · Base ${baseNombre(st.yo.baseId)}${st.yo.guardia ? ' · Guardia ' + st.yo.guardia : ''}`);
+  const a = miAsig(); if (a) l.push(`*Asignado a:* ${[a.sector, a.tarea].filter(Boolean).join(' · ')}`);
   l.push(`*Hora:* ${hora(new Date())} hs`);
   l.push(`_(También queda cargado en la app de ETAC)_`);
   return l.join('\n');
@@ -432,6 +443,17 @@ async function iniciar() {
   db.watchEvento(eid, ev => { const antes = st.ev; st.ev = ev; st.cargado.ev = true; (antes === undefined || !antes || antes.estado !== ev?.estado) ? render() : refrescar(); }, fallo);
   db.watchBases(b => { st.bases = b; st.cargado.bases = true; refrescar(); }, fallo);
   db.watchPadronPublico(p => { st.padron = p.filter(x => x.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre)); st.pmap = Object.fromEntries(st.padron.map(x => [x.id, x])); st.cargado.padron = true; refrescar(); }, fallo);
+  db.watchAsignaciones(eid, a => {
+    const antes = miAsig();
+    st.asig = Object.fromEntries(a.map(x => [x.id, x]));
+    const ahora = miAsig();
+    if (st.asigCargada && st.yo && JSON.stringify([antes?.sector, antes?.tarea]) !== JSON.stringify([ahora?.sector, ahora?.tarea])) {
+      try { navigator.vibrate && navigator.vibrate([250, 120, 250, 120, 400]); } catch {}
+      toast(ahora ? `<b>Nueva asignación</b><div class="small">${esc([ahora.sector, ahora.tarea].filter(Boolean).join(' · '))}</div>` : 'Te quitaron la asignación de sector', 'info', 9000);
+    }
+    st.asigCargada = true;
+    if (st.paso === 'mio') render();
+  }, () => {});
   db.watchRegistros(eid, r => { st.regs = Object.fromEntries(r.map(x => [x.id, x])); st.cargado.regs = true; refrescar(); }, fallo);
 }
 iniciar();

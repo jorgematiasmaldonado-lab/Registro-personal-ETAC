@@ -70,6 +70,16 @@ service cloud.firestore {
         allow delete: if isStaff();
       }
 
+      // Sectores y tareas asignados por la Mesa (el efectivo ve el suyo)
+      match /asignaciones/{pid} {
+        allow read: if signed();
+        allow create, update: if isStaff()
+          && request.resource.data.keys().hasOnly(['sector', 'tarea', 'det', 'por', 'hora'])
+          && request.resource.data.sector is string && request.resource.data.sector.size() <= 120
+          && request.resource.data.tarea is string && request.resource.data.tarea.size() <= 120;
+        allow delete: if isStaff();
+      }
+
       // Reportes de campo: sólo de efectivos registrados en el evento
       match /reportes/{rid} {
         allow read: if isStaff() || (signed() && resource.data.uid == request.auth.uid);

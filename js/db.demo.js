@@ -3,7 +3,7 @@
 import { norm, personaId, soloDigitos, BASES_ETAC, GUARDIAS, isoDia, diaTurno } from './util.js';
 
 export const demo = true;
-const KEY = 'etac_demo_v3', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
+const KEY = 'etac_demo_v4', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
 let S = null;
 const subs = new Set();
 
@@ -49,9 +49,15 @@ async function sembrar() {
     });
   }
   const regIds = Object.keys(s.registros.LC7K2Q);
+  s.asignaciones = { LC7K2Q: {} };
+  regIds.slice(0, 18).forEach((pid, i) => {
+    const op = [['Sector 1A · Cabeza', 'Línea de ataque', { s: 1, sub: 'A', parte: 'Cabeza' }], ['Sector 2 · Flanco izquierdo', 'Línea de ataque', { s: 2, parte: 'Flanco izquierdo' }], ['Sector 3 · NO', 'Vigilancia', { s: 3, card: 'NO' }], ['Puesto sanitario', 'Sanidad', { propio: 'Puesto sanitario' }]][i % 4];
+    s.asignaciones.LC7K2Q[pid] = { sector: op[0], tarea: op[1], det: op[2], por: 'Jefe Base Capilla (demo)', hora: new Date(ahora - (40 - i) * 60000).toISOString() };
+  });
+  s.eventos.LC7K2Q.sectores = ['Puesto sanitario'];
   const rep = (i, min, tipo, triage, pacientes, texto, lugar, estado, respuesta) => {
     const pid = regIds[i]; const p = s.padron[pid];
-    s.reportes.LC7K2Q['r' + i] = { uid: 'otro', autorId: pid, autorNombre: p.nombre, autorBaseId: p.baseId, tipo, triage, pacientes, texto, lugar, geo: { lat: -30.8578, lng: -64.5281, acc: 25 }, hora: new Date(ahora - min * 60000).toISOString(), estado, respuesta: respuesta || '', respPor: respuesta ? 'Mesa de Comando' : '', respHora: respuesta ? new Date(ahora - (min - 3) * 60000).toISOString() : null };
+    s.reportes.LC7K2Q['r' + i] = { uid: 'otro', autorId: pid, autorNombre: p.nombre, autorBaseId: p.baseId, tipo, triage, pacientes, texto, lugar, geo: { lat: -30.8578 + (i % 5) * .004 - .008, lng: -64.5281 + (i % 3) * .006 - .006, acc: 25 }, hora: new Date(ahora - min * 60000).toISOString(), estado, respuesta: respuesta || '', respPor: respuesta ? 'Mesa de Comando' : '', respHora: respuesta ? new Date(ahora - (min - 3) * 60000).toISOString() : null };
   };
   s.reportes.LC7K2Q = {};
   rep(2, 52, 'atencion', 'verde', 1, 'Brigadista con quemadura leve en mano derecha. Curación en el lugar, sigue operativo.', 'Sector norte, camino al Uritorco', 'resuelto', 'Recibido. Registrar en planilla al finalizar.');
@@ -178,6 +184,15 @@ export async function registrar(eid, personas, por) {
 }
 export async function borrarRegistro(eid, pid) { delete S.registros[eid][pid]; cambio(); }
 
+/* ---------- sectores y tareas ---------- */
+export const watchAsignaciones = (eid, cb) => sub(() => cb(Object.entries((S.asignaciones || {})[eid] || {}).map(([id, a]) => ({ id, ...a, hora: fecha(a.hora) }))));
+export async function asignar(eid, pids, a, por) {
+  S.asignaciones = S.asignaciones || {}; const m = S.asignaciones[eid] = S.asignaciones[eid] || {};
+  pids.forEach(pid => { if (!a.sector && !a.tarea) delete m[pid]; else m[pid] = { sector: a.sector || '', tarea: a.tarea || '', det: a.det || {}, por: por || '', hora: new Date().toISOString() }; });
+  cambio();
+}
+export async function setSectoresEvento(eid, sectores) { S.eventos[eid].sectores = sectores; cambio(); }
+
 /* ---------- reportes ---------- */
 const fixRep = (id, r) => ({ id, ...r, hora: fecha(r.hora), respHora: fecha(r.respHora) });
 export const watchReportes = (eid, cb) => sub(() => cb(Object.entries(S.reportes[eid] || {}).map(([id, r]) => fixRep(id, r))));
@@ -211,6 +226,6 @@ export async function simularReporte(eid) {
     ['atencion', 'rojo', 1, 'Brigadista caído en terreno, posible fractura de tibia, consciente.', 'Quebrada del arroyo'],
     ['novedad', '', null, 'Camino cortado por árbol caído, desviamos por ruta alternativa.', 'Acceso sur'],
   ][Math.floor(Math.random() * 3)];
-  (S.reportes[eid] = S.reportes[eid] || {})['r' + uid()] = { uid: 'otro', autorId: pid, autorNombre: p.nombre, autorBaseId: p.baseId, tipo: ej[0], triage: ej[1], pacientes: ej[2], texto: ej[3], lugar: ej[4], geo: { lat: -30.85 - Math.random() * .02, lng: -64.52 - Math.random() * .02, acc: 30 }, hora: new Date().toISOString(), estado: 'nuevo', respuesta: '', respPor: '', respHora: null };
+  (S.reportes[eid] = S.reportes[eid] || {})['r' + uid()] = { uid: 'otro', autorId: pid, autorNombre: p.nombre, autorBaseId: p.baseId, tipo: ej[0], triage: ej[1], pacientes: ej[2], texto: ej[3], lugar: ej[4], geo: { lat: -30.85 - Math.random() * .015, lng: -64.52 - Math.random() * .015, acc: 30 }, hora: new Date().toISOString(), estado: 'nuevo', respuesta: '', respPor: '', respHora: null };
   cambio();
 }

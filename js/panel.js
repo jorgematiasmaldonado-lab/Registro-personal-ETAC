@@ -5,8 +5,9 @@ import { DEMO } from './config.js';
 import {
   $, $$, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, fmtDni, limpiaNombre,
   hora, fecha, fechaHora, TIPOS, toast, modal, confirmar, cargarScript, LIB_XLSX, dibujarQR, linkRegistro, errorMsg,
-  BASES_ETAC, ROLES, ROLES_GLOBALES, rolNombre, GUARDIAS, guardiaDeTurno, diaTurno, isoDia, TRIAGE, tipoRep, triageDe, beep,
+  BASES_ETAC, ROLES, ROLES_GLOBALES, rolNombre, GUARDIAS, guardiaDeTurno, diaTurno, isoDia, TRIAGE, TIPOS_REPORTE, tipoRep, triageDe, beep,
   normalizarWA, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable,
+  SECTORES_NUM, SUBSECTORES, PARTES_INCENDIO, CARDINALES, TAREAS, etiquetaSector, colorTexto,
 } from './util.js';
 
 registrarSW();
@@ -215,7 +216,8 @@ function modalNuevoEvento() {
    PANEL EN VIVO DEL EVENTO
    ========================================================= */
 function vistaPanel(root, eid) {
-  let ev = undefined, regs = [], reps = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', tab = 'personal', frep = 'abiertos';
+  let ev = undefined, regs = [], reps = [], asig = {}, primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', tab = 'personal', frep = 'abiertos';
+  const sel = new Set(); let mapa = null;
   const nuevos = new Map(); const vistos = new Set(); const repVistos = new Set();
   root.innerHTML = `<div id="phead"><div class="spinner"></div></div><div id="pbody"></div>`;
   const guardiaDe = id => st.pmap[id]?.guardia || '';
@@ -244,34 +246,44 @@ function vistaPanel(root, eid) {
         <div class="card pad hero"><div class="label" style="color:#ff8a82">Efectivos en el operativo</div>
           <div class="bigcount mt8" id="pcount">0</div><div class="chips mt12" id="psub"></div></div>
         <div class="card pad"><div class="label" style="margin-bottom:10px">Por base</div><div id="pbases"></div></div>
+        <div class="card pad"><div class="label" style="margin-bottom:10px">Por sector</div><div id="psect"></div></div>
         <div class="card pad"><div class="label" style="margin-bottom:10px">Por guardia</div><div id="pguard"></div></div>
         <div class="card pad row" id="pqr" style="gap:14px;cursor:pointer" data-a="qr"></div>
       </div>
       <div class="card" style="overflow:hidden">
-        <div class="tabs"><button data-tab="personal">${ic.users(18)} Personal <span class="badge" style="background:#2a2a30" id="tcp">0</span></button><button data-tab="reportes">${ic.msg()} Reportes de campo <span class="badge" id="tcr">0</span></button></div>
+        <div class="tabs"><button data-tab="personal">${ic.users(18)} Personal <span class="badge" style="background:#2a2a30" id="tcp">0</span></button><button data-tab="reportes">${ic.msg()} Reportes de campo <span class="badge" id="tcr">0</span></button><button data-tab="mapa">${ic.pin(17)} Mapa</button></div>
         <div id="tpersonal">
           <div class="row wrap" style="padding:14px 16px;border-bottom:1px solid var(--b);gap:12px">
             <div class="search" style="width:320px;max-width:100%">${ic.search()}<input class="input" id="fq" style="padding-top:10px;padding-bottom:10px;font-size:15px" placeholder="Buscar por nombre o DNI…" autocomplete="off"></div>
             <div class="chips" id="fchips"></div></div>
           <div id="finfo" class="small muted" style="padding:10px 16px"></div>
-          <div class="tablewrap" style="max-height:calc(100vh - 270px)"><table><thead><tr><th>Hora</th><th>Apellido y nombre</th><th class="col-m-hide">DNI</th><th>Base</th><th>Guardia</th><th class="col-m-hide">Registrado por</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+          <div id="selbar" class="row wrap hide" style="padding:10px 16px;background:#1f0b0a;border-top:1px solid #4a1612;border-bottom:1px solid #4a1612;gap:10px"></div>
+          <div class="tablewrap" style="max-height:calc(100vh - 270px)"><table><thead><tr><th style="width:34px"><input type="checkbox" id="selall" title="Seleccionar todos los que se ven"></th><th>Hora</th><th>Apellido y nombre</th><th class="col-m-hide">DNI</th><th>Base</th><th>Guardia</th><th>Sector / Tarea</th><th class="col-m-hide">Registrado por</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
         </div>
         <div id="treportes" class="hide">
           <div class="row wrap" style="padding:14px 16px;border-bottom:1px solid var(--b);gap:8px" id="rfil"></div>
           <div id="rlist" style="max-height:calc(100vh - 250px);overflow:auto"></div>
         </div>
+        <div id="tmapa" class="hide" style="position:relative">
+          <div class="row wrap small" style="padding:10px 16px;gap:12px;border-bottom:1px solid var(--b)" id="mleyenda"></div>
+          <div id="mapa" style="height:calc(100vh - 250px);min-height:420px;background:#111"></div>
+          <div id="mvacio" class="hide card pad small" style="position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:500;text-align:center;max-width:320px"></div>
+        </div>
       </div></div>`;
     $('#fq').oninput = e => { q = e.target.value; filas(); };
+    $('#selall').onchange = e => { const vis = filtrados().map(r => r.id); vis.forEach(id => e.target.checked ? sel.add(id) : sel.delete(id)); filas(); };
     pintarTab();
   }
   function pintarTab() {
     $$('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     $('#tpersonal').classList.toggle('hide', tab !== 'personal');
     $('#treportes').classList.toggle('hide', tab !== 'reportes');
+    $('#tmapa').classList.toggle('hide', tab !== 'mapa');
+    if (tab === 'mapa') abrirMapa();
   }
   function filtrados() {
     const d = soloDigitos(q); const porDni = d.length >= 3 && d.length === q.replace(/[\s.]/g, '').length;
-    return regs.filter(r => (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
+    return regs.filter(r => (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
   }
   function resumen() {
     const n = regs.length;
@@ -286,10 +298,14 @@ function vistaPanel(root, eid) {
     const max = Math.max(1, ...Object.values(cnt));
     const lista = [...st.bases].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0) || a.nombre.localeCompare(b.nombre));
     $('#pbases').innerHTML = lista.map(b => `<button class="baserow" data-fb="${b.id}" style="${fb && fb !== b.id ? 'opacity:.35' : ''}"><span class="n ellipsis">${esc(b.nombre)}</span><div class="bar"><div style="width:${(cnt[b.id] || 0) / max * 100}%;background:${col(b.id)}"></div></div><b>${cnt[b.id] || 0}</b></button>`).join('') || '<div class="muted small">Sin bases cargadas.</div>';
+    const cs = {}; let sinS = 0; regs.forEach(r => { const a = asig[r.id]; if (a?.sector) cs[a.sector] = (cs[a.sector] || 0) + 1; else sinS++; });
+    const maxs = Math.max(1, sinS, ...Object.values(cs));
+    $('#psect').innerHTML = Object.entries(cs).sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true })).map(([k, v]) => `<button class="baserow" data-fs="${esc(k)}" style="${fs && fs !== k ? 'opacity:.35' : ''}"><span class="n ellipsis" title="${esc(k)}" style="width:150px">${esc(k)}</span><div class="bar"><div style="width:${v / maxs * 100}%;background:${colorTexto(k)}"></div></div><b>${v}</b></button>`).join('')
+      + `<button class="baserow" data-fs="-" style="${fs && fs !== '-' ? 'opacity:.35' : ''}"><span class="n" style="width:150px;color:var(--m)">Sin asignar</span><div class="bar"><div style="width:${sinS / maxs * 100}%;background:#52525b"></div></div><b>${sinS}</b></button>`;
     const cg = { A: 0, B: 0, C: 0, '': 0 }; regs.forEach(r => cg[guardiaDe(r.id)] = (cg[guardiaDe(r.id)] || 0) + 1);
     const maxg = Math.max(1, ...Object.values(cg));
     $('#pguard').innerHTML = [...GUARDIAS, ''].filter(g => g || cg['']).map(g => `<button class="baserow" data-fg="${g || '-'}" style="${fg && fg !== g ? 'opacity:.35' : ''}"><span class="n">${g ? 'Guardia ' + g : 'Sin guardia'}${g && g === t ? ' <span class="gchip turno" style="height:18px;font-size:10px">TURNO</span>' : ''}</span><div class="bar"><div style="width:${cg[g] / maxg * 100}%;background:${g === t ? '#22c55e' : '#71717a'}"></div></div><b>${cg[g]}</b></button>`).join('');
-    $('#fchips').innerHTML = `<button class="chip ${fb || fg ? '' : 'on'}" data-fb="">Todas (${n})</button>` + lista.filter(b => cnt[b.id] || fb === b.id).map(b => `<button class="chip ${fb === b.id ? 'on' : ''}" data-fb="${b.id}"><span class="dot" style="background:${fb === b.id ? '#fff' : col(b.id)}"></span>${esc(b.nombre)} (${cnt[b.id] || 0})</button>`).join('')
+    $('#fchips').innerHTML = `<button class="chip ${fb || fg || fs ? '' : 'on'}" data-fb="">Todas (${n})</button>` + (fs ? `<button class="chip on" data-fs="${esc(fs)}">${fs === '-' ? 'Sin asignar' : esc(fs)} ✕</button>` : '') + lista.filter(b => cnt[b.id] || fb === b.id).map(b => `<button class="chip ${fb === b.id ? 'on' : ''}" data-fb="${b.id}"><span class="dot" style="background:${fb === b.id ? '#fff' : col(b.id)}"></span>${esc(b.nombre)} (${cnt[b.id] || 0})</button>`).join('')
       + GUARDIAS.filter(g => cg[g]).map(g => `<button class="chip ${fg === g ? 'on' : ''}" data-fg="${g}">Guardia ${g} (${cg[g]})</button>`).join('');
     const pq = $('#pqr');
     if (pq && ev && ev.estado === 'abierto' && !pq.dataset.ok) {
@@ -301,20 +317,26 @@ function vistaPanel(root, eid) {
   function filas() {
     const lista = filtrados().sort((a, b) => b.hora - a.hora);
     const ahora = Date.now(); const t = turno();
-    $('#finfo').innerHTML = `Mostrando <b style="color:#fff">${lista.length}</b> de ${regs.length} efectivos${q.trim() ? ` · búsqueda “${esc(q)}”` : ''}${fb ? ` · Base ${esc(baseNombre(fb))}` : ''}${fg ? ` · Guardia ${fg}` : ''}`;
+    $('#finfo').innerHTML = `Mostrando <b style="color:#fff">${lista.length}</b> de ${regs.length} efectivos${q.trim() ? ` · búsqueda “${esc(q)}”` : ''}${fb ? ` · Base ${esc(baseNombre(fb))}` : ''}${fg ? ` · Guardia ${fg}` : ''}${fs ? ` · ${fs === '-' ? 'Sin sector' : esc(fs)}` : ''}`;
     const puede = ev && puedeBase(ev.baseId);
+    for (const id of [...sel]) if (!regs.some(r => r.id === id)) sel.delete(id);
+    const sb = $('#selbar'); sb.classList.toggle('hide', !sel.size);
+    sb.innerHTML = sel.size ? `<b>${sel.size} seleccionado${sel.size > 1 ? 's' : ''}</b><button class="btn red sm" data-asig="sel">${ic.pin(15)} Asignar sector / tarea</button><button class="btn ghost sm" data-quitar="sel">Quitar asignación</button><button class="btn ghost sm right" data-limpiar>Limpiar selección</button>` : '';
+    const sa = $('#selall'); if (sa) { const vis = lista.map(r => r.id); sa.checked = vis.length > 0 && vis.every(id => sel.has(id)); }
     $('#rows').innerHTML = lista.map(r => {
       const nuevo = nuevos.has(r.id) && ahora - nuevos.get(r.id) < 90000;
       const por = r.porId === r.id ? 'Él/ella mismo/a' : (r.porNombre || '—');
       const g = guardiaDe(r.id);
-      return `<tr class="${nuevo ? 'nuevo' : ''}"><td class="muted">${hora(r.hora)}</td>
+      const a = asig[r.id];
+      return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${hora(r.hora)}</td>
         <td><div class="row" style="gap:10px">${avatar(r.nombre, col(r.baseId))}<span class="b">${esc(r.nombre)}</span>${nuevo ? '<span class="tag">NUEVO</span>' : ''}${r.pendiente ? '<span class="tag gray">enviando</span>' : ''}</div></td>
         <td class="col-m-hide" style="color:#c4c4cc">${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td>
         <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre)}</span></td>
         <td>${g ? `<span class="gchip ${g === t ? 'turno' : ''}" title="${g === t ? 'De turno' : t ? 'De franco' : ''}">${g}</span>${t && g !== t ? ' <span class="xs muted col-m-hide">franco</span>' : ''}` : '<span class="muted">—</span>'}</td>
+        <td><button data-asig="${r.id}" style="text-align:left;max-width:240px">${a ? `<span class="tag" style="background:${colorTexto(a.sector || a.tarea)};white-space:normal">${esc(a.sector || 'Sin sector')}</span>${a.tarea ? `<div class="xs muted" style="margin-top:3px">${esc(a.tarea)}</div>` : ''}` : `<span class="xs" style="color:#ff8a82;text-decoration:underline">Asignar</span>`}</button></td>
         <td class="col-m-hide muted">${esc(por)}</td>
         <td style="text-align:right">${puede ? `<button class="iconbtn" title="Quitar registro" data-del="${r.id}">${ic.trash()}</button>` : ''}</td></tr>`;
-    }).join('') || `<tr><td colspan="7" class="muted" style="padding:30px;text-align:center">${regs.length ? 'Sin coincidencias.' : 'Todavía no se registró nadie. Compartí el QR o el link.'}</td></tr>`;
+    }).join('') || `<tr><td colspan="9" class="muted" style="padding:30px;text-align:center">${regs.length ? 'Sin coincidencias.' : 'Todavía no se registró nadie. Compartí el QR o el link.'}</td></tr>`;
   }
   const EST = { nuevo: ['NUEVO', '#ff3b30'], visto: ['VISTO', '#60a5fa'], resuelto: ['RESUELTO', '#22c55e'] };
   function reportes() {
@@ -336,7 +358,7 @@ function vistaPanel(root, eid) {
           <span class="tag" style="background:transparent;border:1px solid ${ec};color:${ec}">${et}</span><span class="muted small right">${hora(r.hora)}</span></div>
         <div class="row mt8" style="gap:10px">${avatar(r.autorNombre, col(r.autorBaseId))}<div><b>${esc(r.autorNombre)}</b><div class="xs muted">Base ${esc(baseNombre(r.autorBaseId))}${guardiaDe(r.autorId) ? ' · Guardia ' + guardiaDe(r.autorId) : ''}</div></div></div>
         <div class="mt8" style="white-space:pre-wrap;font-size:15px">${esc(r.texto)}</div>
-        ${r.lugar || r.geo ? `<div class="row small muted mt8 wrap">${ic.pin(14)} ${esc(r.lugar || '')}${r.geo ? ` <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.geo.lat},${r.geo.lng}" style="color:#60a5fa">Ver en mapa (±${Math.round(r.geo.acc || 0)} m)</a>` : ''}</div>` : ''}
+        ${r.lugar || r.geo ? `<div class="row small muted mt8 wrap">${ic.pin(14)} ${esc(r.lugar || '')}${r.geo ? ` <button data-vermapa="${r.id}" style="color:#60a5fa;text-decoration:underline">Ver en el mapa (±${Math.round(r.geo.acc || 0)} m)</button> · <a target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.geo.lat},${r.geo.lng}" style="color:#60a5fa">Google Maps</a>` : ''}</div>` : ''}
         ${r.respuesta ? `<div class="mt8 small" style="background:#0f2a1a;border:1px solid #166534;border-radius:10px;padding:8px 10px"><b style="color:#86efac">${esc(r.respPor || 'Mesa')}:</b> ${esc(r.respuesta)}</div>` : ''}
         <div class="row wrap mt12" style="gap:8px">
           ${r.estado === 'nuevo' ? `<button class="btn ghost sm" data-rv="${r.id}">${ic.check('#60a5fa', 16)} Marcar visto</button>` : ''}
@@ -345,7 +367,22 @@ function vistaPanel(root, eid) {
         </div></div>`;
     }).join('') || `<div class="muted" style="padding:30px;text-align:center">${reps.length ? 'No hay reportes en este filtro.' : 'Todavía no hay reportes. Los efectivos registrados pueden enviarlos desde su celular (mismo link del QR).'}</div>`;
   }
-  function todo() { if (ev === undefined) return; cabecera(); if (ev === null) return; if (!$('#pcount')) esqueleto(); resumen(); filas(); reportes(); }
+  function todo() { if (ev === undefined) return; cabecera(); if (ev === null) return; if (!$('#pcount')) esqueleto(); resumen(); filas(); reportes(); if (mapa) mapa.pintar(reps); }
+
+  /* ---------- MAPA ---------- */
+  async function abrirMapa() {
+    if (mapa) { mapa.L && mapa.m.invalidateSize(); mapa.pintar(reps); return; }
+    mapa = { pintar() {} };
+    try { mapa = await crearMapa($('#mapa'), $('#mleyenda'), $('#mvacio'), accionReporte); mapa.pintar(reps, true); }
+    catch (er) { console.error(er); mapa = null; $('#mapa').innerHTML = '<div class="muted" style="padding:30px;text-align:center">No se pudo cargar el mapa.</div>'; }
+  }
+  async function accionReporte(e) {
+    const resp = { por: (st.user.nombre || 'Mesa') };
+    const rv = e.target.closest('[data-rv]'); if (rv) { try { await db.actualizarReporte(eid, rv.dataset.rv, { estado: 'visto', respPor: resp.por }); } catch (er) { toast(errorMsg(er), 'err'); } return true; }
+    const rs = e.target.closest('[data-rs]'); if (rs) { try { await db.actualizarReporte(eid, rs.dataset.rs, { estado: 'resuelto', respPor: resp.por }); } catch (er) { toast(errorMsg(er), 'err'); } return true; }
+    const rr = e.target.closest('[data-rr]'); if (rr) { modalResponder(eid, reps.find(x => x.id === rr.dataset.rr)); return true; }
+    return false;
+  }
 
   const unEv = db.watchEvento(eid, e => { ev = e; todo(); if (e && sessionStorage.getItem('etac_abrir_qr') === eid) { sessionStorage.removeItem('etac_abrir_qr'); modalQR(e); } }, er => toast(errorMsg(er), 'err'));
   const unRegs = db.watchRegistros(eid, r => {
@@ -370,6 +407,7 @@ function vistaPanel(root, eid) {
     r.forEach(x => repVistos.add(x.id)); primeraRep = false;
     reps = r; todo();
   }, er => toast(errorMsg(er), 'err'));
+  const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(errorMsg(er), 'err'));
   const tick = setInterval(() => { if ($('#rows')) { filas(); resumen(); } }, 30000);
 
   root.onclick = async e => {
@@ -377,10 +415,14 @@ function vistaPanel(root, eid) {
     const f = e.target.closest('[data-fb]'); if (f) { fb = f.dataset.fb === fb ? '' : f.dataset.fb; if (!f.dataset.fb) fg = ''; resumen(); filas(); return; }
     const g = e.target.closest('[data-fg]'); if (g) { const v = g.dataset.fg === '-' ? '' : g.dataset.fg; fg = fg === v ? '' : v; resumen(); filas(); return; }
     const fr = e.target.closest('[data-fr]'); if (fr) { frep = fr.dataset.fr; reportes(); return; }
-    const resp = { por: (st.user.nombre || 'Mesa') };
-    const rv = e.target.closest('[data-rv]'); if (rv) { try { await db.actualizarReporte(eid, rv.dataset.rv, { estado: 'visto', respPor: resp.por }); } catch (er) { toast(errorMsg(er), 'err'); } return; }
-    const rs = e.target.closest('[data-rs]'); if (rs) { try { await db.actualizarReporte(eid, rs.dataset.rs, { estado: 'resuelto', respPor: resp.por }); } catch (er) { toast(errorMsg(er), 'err'); } return; }
-    const rr = e.target.closest('[data-rr]'); if (rr) { modalResponder(eid, reps.find(x => x.id === rr.dataset.rr)); return; }
+    const fsb = e.target.closest('[data-fs]'); if (fsb) { fs = fs === fsb.dataset.fs ? '' : fsb.dataset.fs; tab = 'personal'; pintarTab(); resumen(); filas(); return; }
+    const cb = e.target.closest('[data-sel]'); if (cb) { cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel); filas(); return; }
+    if (e.target.closest('[data-limpiar]')) { sel.clear(); filas(); return; }
+    const as = e.target.closest('[data-asig]'); if (as) { const ids = as.dataset.asig === 'sel' ? [...sel] : [as.dataset.asig]; modalAsignar(ev, ids, asig, regs, () => { if (as.dataset.asig === 'sel') { sel.clear(); filas(); } }); return; }
+    const qu = e.target.closest('[data-quitar]');
+    if (qu) { const ids = [...sel]; if (await confirmar(`¿Quitar el sector y la tarea de ${ids.length} efectivo${ids.length > 1 ? 's' : ''}?`, { ok: 'Quitar', peligro: true })) { try { await db.asignar(eid, ids, {}, st.user.nombre); sel.clear(); filas(); toast('Asignación quitada', 'info'); } catch (er) { toast(errorMsg(er), 'err'); } } return; }
+    const vm = e.target.closest('[data-vermapa]'); if (vm) { tab = 'mapa'; pintarTab(); setTimeout(() => mapa?.enfocar?.(vm.dataset.vermapa), 400); return; }
+    if (await accionReporte(e)) return;
     const d = e.target.closest('[data-del]');
     if (d) {
       const r = regs.find(x => x.id === d.dataset.del);
@@ -395,8 +437,8 @@ function vistaPanel(root, eid) {
     if (a === 'manual') modalRegistroManual(ev, () => regs);
     if (a === 'simular') db.simularLlegada(eid);
     if (a === 'simrep') db.simularReporte(eid);
-    if (a === 'excel') exportarEvento(ev, regs, reps);
-    if (a === 'print') imprimirEvento(ev, regs, reps);
+    if (a === 'excel') exportarEvento(ev, regs, reps, asig);
+    if (a === 'print') imprimirEvento(ev, regs, reps, asig);
     if (a === 'cerrar' && await confirmar('¿Cerrar el evento? Ya no se aceptarán registros ni reportes nuevos.', { ok: 'Cerrar evento', peligro: true })) {
       try { await db.setEstadoEvento(eid, 'cerrado'); toast('Evento cerrado', 'info'); } catch (er) { toast(errorMsg(er), 'err'); }
     }
@@ -406,7 +448,7 @@ function vistaPanel(root, eid) {
   };
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', '*'].includes(kind)) todo(); },
-    unmount() { unEv(); unRegs(); unReps(); clearInterval(tick); },
+    unmount() { unEv(); unRegs(); unReps(); unAsig(); clearInterval(tick); mapa?.m?.remove(); },
   };
 }
 
@@ -437,6 +479,117 @@ function modalResponder(eid, r) {
       catch (er) { toast(errorMsg(er), 'err'); }
     }
   };
+}
+
+/* ---------- ASIGNAR SECTOR / TAREA ---------- */
+function modalAsignar(ev, ids, asig, regs, alTerminar) {
+  if (!ids.length) return;
+  const uno = ids.length === 1 ? asig[ids[0]] : null;
+  const det = { ...(uno?.det || {}) }; let tarea = uno?.tarea || '';
+  const nombres = ids.map(id => regs.find(r => r.id === id)?.nombre).filter(Boolean);
+  const hayAsignados = ids.some(id => asig[id]);
+  const m = modal(`<h2>Asignar sector / tarea</h2>
+    <div class="small muted mt8">${nombres.slice(0, 4).map(esc).join(' · ')}${nombres.length > 4 ? ` y ${nombres.length - 4} más` : ''}</div>
+    <div id="asg"></div>`, { wide: true });
+  const grupo = (titulo, items, campo, valor = x => x, texto = x => x) => `<div class="label mt16">${titulo}</div><div class="chips mt8">${items.map(x => `<button class="chip ${det[campo] === valor(x) ? 'on' : ''}" data-c="${campo}" data-v="${esc(valor(x))}">${esc(texto(x))}</button>`).join('')}</div>`;
+  function pinta() {
+    const propios = ev.sectores || [];
+    const etiqueta = etiquetaSector(det);
+    $('#asg', m.el).innerHTML = `
+      <div class="card pad mt16" style="background:#0f0f12"><div class="label">Queda así</div>
+        <div class="bb mt8" style="font-size:20px;color:${etiqueta ? colorTexto(etiqueta) : 'var(--m)'}">${etiqueta ? esc(etiqueta) : 'Sin sector'}</div>
+        <div class="small muted" style="margin-top:2px">${tarea ? 'Tarea: ' + esc(tarea) : 'Sin tarea'}</div></div>
+      ${grupo('Sector', SECTORES_NUM, 's', x => String(x), x => 'Sector ' + x)}
+      ${det.s ? grupo('Subdividir Sector ' + det.s + ' (opcional)', SUBSECTORES, 'sub', x => x, x => det.s + x) : ''}
+      ${grupo('Parte del incendio', PARTES_INCENDIO, 'parte')}
+      ${grupo('Punto cardinal', CARDINALES, 'card')}
+      <div class="label mt16">Sectores propios de este evento</div>
+      <div class="chips mt8">${propios.map(x => `<button class="chip ${det.propio === x ? 'on' : ''}" data-c="propio" data-v="${esc(x)}">${esc(x)}</button>`).join('')}
+        <span class="row" style="gap:6px"><input class="input" id="nprop" placeholder="Nuevo: ej. Puesto sanitario" maxlength="40" style="width:220px;padding:8px 12px;font-size:14px"><button class="btn ghost sm" data-addprop>${ic.plus(15)} Agregar</button></span></div>
+      <div class="label mt20">Tarea</div>
+      <div class="chips mt8">${TAREAS.map(t => `<button class="chip ${tarea === t ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+      <input class="input mt12" id="ntarea" maxlength="80" placeholder="O escribí la tarea" value="${esc(TAREAS.includes(tarea) ? '' : tarea)}">
+      <div id="aerr" class="small mt12" style="color:#f87171"></div>
+      <div class="row wrap mt16" style="gap:10px;justify-content:flex-end">
+        ${hayAsignados ? `<button class="btn ghost" data-quitar2>Quitar asignación</button>` : ''}
+        <button class="btn red" data-ok>${ic.pin(16)} Asignar a ${ids.length} efectivo${ids.length > 1 ? 's' : ''}</button></div>`;
+    $('#ntarea', m.el).oninput = e => { tarea = e.target.value; const p = $('#asg .small.muted', m.el); if (p) p.textContent = tarea ? 'Tarea: ' + tarea : 'Sin tarea'; };
+  }
+  pinta();
+  m.el.onclick = async e => {
+    const c = e.target.closest('[data-c]');
+    if (c) { const k = c.dataset.c, v = c.dataset.v; det[k] = det[k] === v ? '' : v; if (k === 's') det.sub = ''; pinta(); return; }
+    const t = e.target.closest('[data-t]'); if (t) { tarea = tarea === t.dataset.t ? '' : t.dataset.t; pinta(); return; }
+    if (e.target.closest('[data-addprop]')) {
+      const n = limpiaNombre($('#nprop', m.el).value); if (!n) return;
+      const l = [...new Set([...(ev.sectores || []), n])];
+      try { await db.setSectoresEvento(ev.id, l); ev.sectores = l; det.propio = n; pinta(); } catch (er) { $('#aerr', m.el).textContent = errorMsg(er); }
+      return;
+    }
+    const guardar = async datos => {
+      try { await db.asignar(ev.id, ids, datos, st.user.nombre || 'Mesa'); toast(datos.sector || datos.tarea ? `Asignado: ${esc(datos.sector || datos.tarea)}` : 'Asignación quitada', datos.sector || datos.tarea ? 'ok' : 'info'); m.close(); alTerminar && alTerminar(); }
+      catch (er) { $('#aerr', m.el).textContent = errorMsg(er); }
+    };
+    if (e.target.closest('[data-quitar2]')) return guardar({});
+    if (e.target.closest('[data-ok]')) {
+      tarea = limpiaNombre(tarea);
+      const sector = etiquetaSector(det);
+      if (!sector && !tarea) return $('#aerr', m.el).textContent = 'Elegí un sector o una tarea.';
+      const d = Object.fromEntries(Object.entries(det).filter(([, v]) => v));
+      return guardar({ sector, tarea, det: d });
+    }
+  };
+}
+
+/* ---------- MAPA (Leaflet + OpenStreetMap, sin cuentas ni claves) ---------- */
+async function crearMapa(el, leyenda, vacio, accion) {
+  if (!document.querySelector('link[data-leaflet]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/leaflet.css'; l.dataset.leaflet = '1'; document.head.appendChild(l); }
+  const L = await import('./vendor/leaflet.esm.js');
+  const m = L.map(el, { zoomControl: true }).setView([-31.4, -64.5], 9);
+  const calle = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imágenes © Esri' });
+  L.control.layers({ 'Calles': calle, 'Satélite': sat }, null, { position: 'topright', collapsed: false }).addTo(m);
+  const capa = L.layerGroup().addTo(m);
+  let marcas = {}, abierto = null, ajustado = false, ultimos = [];
+  m.on('popupopen', e => { abierto = e.popup._source?._rid || null; e.popup.getElement().onclick = ev => accion(ev); });
+  m.on('popupclose', () => { abierto = null; });
+  const colorDe = r => (r.tipo === 'atencion' && triageDe(r.triage)) ? triageDe(r.triage).c : tipoRep(r.tipo).c;
+  const EST = { nuevo: ['NUEVO', '#ff3b30'], visto: ['VISTO', '#60a5fa'], resuelto: ['RESUELTO', '#22c55e'] };
+  const popup = r => {
+    const t = tipoRep(r.tipo), tr = triageDe(r.triage), [et, ec] = EST[r.estado] || EST.nuevo;
+    return `<div style="min-width:220px"><div class="row wrap" style="gap:6px"><span class="tag" style="background:${t.c}">${esc(t.t.toUpperCase())}</span>${tr && r.tipo === 'atencion' ? `<span class="tag" style="background:${tr.c}">${tr.t.toUpperCase()}${r.pacientes ? ' · ' + r.pacientes : ''}</span>` : ''}<span class="tag" style="background:transparent;border:1px solid ${ec};color:${ec}">${et}</span></div>
+      <div class="mt8"><b>${esc(r.autorNombre)}</b> <span class="muted xs">${hora(r.hora)} · Base ${esc(baseNombre(r.autorBaseId))}</span></div>
+      <div class="mt8" style="white-space:pre-wrap">${esc(r.texto)}</div>${r.lugar ? `<div class="xs muted mt8">${esc(r.lugar)}</div>` : ''}
+      ${r.respuesta ? `<div class="xs mt8" style="color:#86efac">↳ ${esc(r.respuesta)}</div>` : ''}
+      <div class="row wrap mt12" style="gap:6px">${r.estado === 'nuevo' ? `<button class="btn ghost sm" data-rv="${r.id}">Visto</button>` : ''}<button class="btn ghost sm" data-rr="${r.id}">Responder</button>${r.estado !== 'resuelto' ? `<button class="btn ghost sm" data-rs="${r.id}">Resuelto</button>` : ''}
+      <a class="btn ghost sm" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${r.geo.lat},${r.geo.lng}">Cómo llegar</a></div></div>`;
+  };
+  leyenda.innerHTML = TIPOS_REPORTE.filter(t => t.id !== 'atencion').map(t => `<span class="row" style="gap:6px"><span class="mk-dot" style="background:${t.c}"></span>${esc(t.t)}</span>`).join('')
+    + TRIAGE.map(t => `<span class="row" style="gap:6px"><span class="mk-dot" style="background:${t.c}"></span>Atención ${esc(t.t.toLowerCase())}</span>`).join('')
+    + `<button class="btn ghost sm right" data-centrar>${ic.pin(14)} Ver todos</button>`;
+  leyenda.onclick = e => { if (e.target.closest('[data-centrar]')) ajustar(true); };
+  function ajustar(forzar) {
+    const con = ultimos.filter(r => r.geo); if (!con.length || (ajustado && !forzar)) return;
+    m.fitBounds(L.latLngBounds(con.map(r => [r.geo.lat, r.geo.lng])).pad(0.3), { maxZoom: 16 }); ajustado = true;
+  }
+  function pintar(reps = ultimos) {
+    const reabrir = abierto; ultimos = reps; capa.clearLayers(); marcas = {};
+    const con = reps.filter(r => r.geo && isFinite(r.geo.lat) && isFinite(r.geo.lng));
+    vacio.classList.toggle('hide', con.length > 0);
+    vacio.innerHTML = 'Todavía no hay reportes con ubicación GPS.<br><span class="muted">Aparecen acá apenas un efectivo envía uno.</span>';
+    for (const r of con.slice().sort((a, b) => a.hora - b.hora)) {
+      const c = colorDe(r); const urg = r.estado === 'nuevo' && (r.tipo === 'urgente' || r.triage === 'rojo');
+      if (r.geo.acc && r.geo.acc < 1500) capa.addLayer(L.circle([r.geo.lat, r.geo.lng], { radius: r.geo.acc, color: c, weight: 1, opacity: .5, fillOpacity: .07, interactive: false }));
+      const icon = L.divIcon({ className: '', html: `<div class="mk ${urg ? 'pulse' : ''} ${r.estado === 'resuelto' ? 'ok' : ''}" style="--c:${c}"></div>`, iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -12] });
+      const mk = L.marker([r.geo.lat, r.geo.lng], { icon, zIndexOffset: urg ? 1000 : r.estado === 'resuelto' ? -100 : 0, title: `${tipoRep(r.tipo).t} · ${r.autorNombre}` }).bindPopup(popup(r), { maxWidth: 320 });
+      mk._rid = r.id; capa.addLayer(mk); marcas[r.id] = mk;
+    }
+    ajustar(false);
+    if (reabrir && marcas[reabrir]) marcas[reabrir].openPopup();
+  }
+  function enfocar(id) { const mk = marcas[id]; if (!mk) return; m.setView(mk.getLatLng(), Math.max(m.getZoom(), 16)); mk.openPopup(); }
+  setTimeout(() => m.invalidateSize(), 50);
+  return { L, m, pintar, enfocar };
 }
 
 /* ---------- QR ---------- */
@@ -520,21 +673,21 @@ function modalRegistroManual(ev, getRegs) {
 }
 
 /* ---------- exportar / imprimir ---------- */
-function filasEvento(regs) {
-  return regs.slice().sort((a, b) => a.hora - b.hora).map((r, i) => [i + 1, fecha(r.hora), hora(r.hora), r.nombre, st.dni[r.id] || '', baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre, st.pmap[r.id]?.guardia || '', st.pmap[r.id]?.cargo || '', r.porId === r.id ? 'Él/ella mismo/a' : (r.porNombre || '')]);
+function filasEvento(regs, asig = {}) {
+  return regs.slice().sort((a, b) => a.hora - b.hora).map((r, i) => [i + 1, fecha(r.hora), hora(r.hora), r.nombre, st.dni[r.id] || '', baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre, st.pmap[r.id]?.guardia || '', st.pmap[r.id]?.cargo || '', asig[r.id]?.sector || '', asig[r.id]?.tarea || '', r.porId === r.id ? 'Él/ella mismo/a' : (r.porNombre || '')]);
 }
-const CAB_EV = ['N°', 'Fecha', 'Hora', 'Apellido y nombre', 'DNI', 'Base', 'Guardia', 'Cargo', 'Registrado por'];
+const CAB_EV = ['N°', 'Fecha', 'Hora', 'Apellido y nombre', 'DNI', 'Base', 'Guardia', 'Cargo', 'Sector', 'Tarea', 'Registrado por'];
 function filasReportes(reps) {
   return reps.slice().sort((a, b) => a.hora - b.hora).map(r => [fecha(r.hora), hora(r.hora), tipoRep(r.tipo).t, triageDe(r.triage)?.t || '', r.pacientes ?? '', r.autorNombre, baseNombre(r.autorBaseId), r.texto, r.lugar || '', r.geo ? `${r.geo.lat},${r.geo.lng}` : '', r.estado, r.respuesta || '', r.respPor || '']);
 }
-async function exportarEvento(ev, regs, reps = []) {
-  const datos = filasEvento(regs);
+async function exportarEvento(ev, regs, reps = [], asig = {}) {
+  const datos = filasEvento(regs, asig);
   const nombreArch = `ETAC_${ev.tipo}_${ev.id}_${fecha(ev.inicio).replace(/\//g, '-')}`.replace(/\s+/g, '_');
   try {
     await cargarScript(LIB_XLSX);
     const X = window.XLSX;
     const aoa = [[`ETAC · ${ev.tipo} · ${ev.nombre}`], [`Base que convoca: ${ev.baseNombre} · Inicio: ${fechaHora(ev.inicio)}${ev.cierre ? ' · Cierre: ' + fechaHora(ev.cierre) : ''}`], [`Total de efectivos: ${regs.length}`], [], CAB_EV, ...datos];
-    const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 7 }, { wch: 34 }, { wch: 12 }, { wch: 20 }, { wch: 8 }, { wch: 18 }, { wch: 28 }];
+    const ws = X.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 5 }, { wch: 11 }, { wch: 7 }, { wch: 34 }, { wch: 12 }, { wch: 20 }, { wch: 8 }, { wch: 18 }, { wch: 26 }, { wch: 20 }, { wch: 28 }];
     const cnt = {}; regs.forEach(r => { const b = baseNombre(r.baseId); cnt[b] = (cnt[b] || 0) + 1; });
     const ws2 = X.utils.aoa_to_sheet([['Base', 'Efectivos'], ...Object.entries(cnt).sort((a, b) => b[1] - a[1]), ['TOTAL', regs.length]]);
     const ws3 = X.utils.aoa_to_sheet([['Fecha', 'Hora', 'Tipo', 'Triage', 'Pacientes', 'Efectivo', 'Base', 'Detalle', 'Lugar', 'GPS', 'Estado', 'Respuesta', 'Respondió'], ...filasReportes(reps)]);
@@ -547,14 +700,14 @@ async function exportarEvento(ev, regs, reps = []) {
     toast('Sin conexión a la librería de Excel: se descargó en CSV', 'info');
   }
 }
-function imprimirEvento(ev, regs, reps = []) {
+function imprimirEvento(ev, regs, reps = [], asig = {}) {
   const cnt = {}; regs.forEach(r => { const b = baseNombre(r.baseId); cnt[b] = (cnt[b] || 0) + 1; });
   const pac = reps.filter(r => r.tipo === 'atencion').reduce((s, r) => s + (r.pacientes || 0), 0);
   $('#print').innerHTML = `<div class="phead"><img src="assets/etac.png"><div><div style="font-size:18px;font-weight:800">${esc(ev.tipo)} · ${esc(ev.nombre)}</div>
     <div>Base que convoca: ${esc(ev.baseNombre)} · Inicio: ${fechaHora(ev.inicio)}${ev.cierre ? ' · Cierre: ' + fechaHora(ev.cierre) : ''} · Código ${esc(ev.id)}</div>
     <div><b>Total de efectivos: ${regs.length}</b> — ${Object.entries(cnt).map(([b, n]) => esc(b) + ': ' + n).join(' · ')}</div></div></div>
     <table><thead><tr>${CAB_EV.map(c => `<th>${c}</th>`).join('')}</tr></thead>
-    <tbody>${filasEvento(regs).map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <tbody>${filasEvento(regs, asig).map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     ${reps.length ? `<h3 style="margin:16px 0 6px">Reportes de campo (${reps.length}) · ${pac} pacientes atendidos</h3>
     <table><thead><tr><th>Hora</th><th>Tipo</th><th>Triage</th><th>Pac.</th><th>Efectivo</th><th>Detalle</th><th>Lugar</th><th>Estado / respuesta</th></tr></thead>
     <tbody>${filasReportes(reps).map(r => `<tr><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td><td>${esc(r[4])}</td><td>${esc(r[5])}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[10])}${r[11] ? ' — ' + esc(r[11]) : ''}</td></tr>`).join('')}</tbody></table>` : ''}

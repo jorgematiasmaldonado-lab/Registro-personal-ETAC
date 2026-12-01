@@ -168,6 +168,16 @@ export async function registrar(eid, personas, por) {
 }
 export const borrarRegistro = (eid, pid) => deleteDoc(doc(fs, 'eventos', eid, 'registros', pid));
 
+/* ---------- sectores y tareas ---------- */
+export const watchAsignaciones = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'asignaciones'), s => cb(s.docs.map(d => { const r = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...r, hora: fecha(r.hora) || new Date() }; })), logErr(onErr));
+// a = {sector, tarea, det} · si sector y tarea vienen vacíos se quita la asignación
+export async function asignar(eid, pids, a, por) {
+  const b = writeBatch(fs); const quitar = !a.sector && !a.tarea;
+  pids.forEach(pid => { const ref = doc(fs, 'eventos', eid, 'asignaciones', pid); quitar ? b.delete(ref) : b.set(ref, { sector: a.sector || '', tarea: a.tarea || '', det: a.det || {}, por: por || '', hora: serverTimestamp() }); });
+  await escribir(b.commit());
+}
+export const setSectoresEvento = (eid, sectores) => updateDoc(doc(fs, 'eventos', eid), { sectores });
+
 /* ---------- reportes de campo ---------- */
 const fixRep = d => { const r = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...r, hora: fecha(r.hora) || new Date(), respHora: fecha(r.respHora), pendiente: d.metadata.hasPendingWrites }; };
 export const watchReportes = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'reportes'), { includeMetadataChanges: true }, s => cb(s.docs.map(fixRep)), logErr(onErr));

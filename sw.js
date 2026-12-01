@@ -1,10 +1,10 @@
 // Service worker · ETAC Registro de Personal en Operativos
 // Permite abrir la app sin internet (después de haberla abierto una vez con señal).
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
-const VERSION = 'etac-v6';
+const VERSION = 'etac-v7';
 const APP = [
   './', 'index.html', 'registro.html', 'css/app.css',
-  'js/config.js', 'js/db.js', 'js/db.firebase.js', 'js/db.demo.js', 'js/panel.js', 'js/registro.js', 'js/util.js', 'js/qr.js',
+  'js/config.js', 'js/db.js', 'js/db.firebase.js', 'js/db.demo.js', 'js/panel.js', 'js/registro.js', 'js/util.js', 'js/qr.js', 'js/vendor/leaflet.esm.js', 'css/leaflet.css',
   'assets/etac.png', 'assets/jmm.png', 'assets/favicon.png', 'assets/icon-192.png', 'assets/icon-512.png',
   'manifest-registro.json', 'manifest-panel.json',
 ];
