@@ -5,12 +5,12 @@
 //  (datos de prueba guardados sólo en el navegador).
 // ============================================================
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+  apiKey: "AIzaSyB3OBS42CBCWlDMrKk5AVxiBhtf9Kh53Ac",
+  authDomain: "etac-operativos.firebaseapp.com",
+  projectId: "etac-operativos",
+  storageBucket: "etac-operativos.firebasestorage.app",
+  messagingSenderId: "612280287012",
+  appId: "1:612280287012:web:04cceafb5df8372afcfdb1"
 };
 
 // Texto que se mezcla con el DNI para generar el ID interno de cada efectivo.

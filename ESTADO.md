@@ -5,28 +5,34 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 30/11/2026
+**Última actualización:** 01/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
 
 ## Avance
-**70 %** · **Fase 3 — Versión 3: instalable, sin señal y reporte por WhatsApp.**
+**75 %** · **Fase 4 — Puesta en marcha con Firebase.**
 
 ## Último trabajo hecho
-- Versión 3: app instalable que abre sin señal.
-- Reporte por WhatsApp hacia la Mesa de Comando.
-- Guardia de turno con referencia y cambio a las 8 horas.
-- Versión 2: roles con Administrador, 8 bases, guardias 24 por 48 y reportes de campo.
+- Se creó el proyecto de Firebase etac-operativos.
+- Se cargó la configuración de Firebase en la app: ya no funciona en modo demo.
+- Se actualizó la versión de la app instalada para que tome la nueva configuración.
 
 ## Pendientes
-- [ ] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.
+- [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.
+- [ ] Activar el ingreso con correo y el ingreso anónimo en Firebase.
+- [ ] Crear la base de datos y publicar las reglas de seguridad.
+- [ ] Autorizar la página de GitHub en Firebase.
+- [ ] Crear el usuario Administrador.
+- [ ] Cargar las bases, las autoridades y el padrón de Punilla.
+- [ ] Completar dos DNI faltantes del padrón y un nombre de autoridad.
 - [ ] Probar un operativo completo con varias bases.
 - [ ] Probar el uso sin señal en celulares de los efectivos.
 
 ## Problemas conocidos
-- Mientras no tenga Firebase configurado, funciona solo en modo demo.
+- Falta probar el envío automático de lo guardado sin señal con Firebase real.
 
 ## Próximos pasos
-- Configurar Firebase y publicar las reglas de firestore.rules.
+- Terminar la configuración de Firebase y crear el usuario Administrador.
+- Cargar las bases, las autoridades y el padrón desde la app.
 - Hacer una prueba real en un operativo.
