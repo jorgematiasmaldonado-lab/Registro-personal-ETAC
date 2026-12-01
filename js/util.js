@@ -51,6 +51,13 @@ export const TRIAGE = [
   { id: 'rojo', t: 'Rojo', c: '#ef4444' }, { id: 'amarillo', t: 'Amarillo', c: '#eab308' },
   { id: 'verde', t: 'Verde', c: '#22c55e' }, { id: 'negro', t: 'Negro', c: '#52525b' },
 ];
+// Frases rápidas por tipo de reporte: un toque y listo (se pueden marcar varias)
+export const FRASES_REPORTE = {
+  urgente: ['Necesito ayuda YA', 'Estoy herido', 'Compañero herido', 'Atrapados / rodeados por el fuego', 'Fuego fuera de control', 'Desorientado / perdido', 'Hay que evacuar', 'Accidente vehicular', 'Paciente grave'],
+  atencion: ['Quemadura', 'Inhalación de humo', 'Golpe / traumatismo', 'Posible fractura', 'Golpe de calor / deshidratación', 'Corte / herida', 'Descompensación', 'Consciente', 'Inconsciente', 'Solicito traslado', 'Atendido en el lugar'],
+  recursos: ['Agua / hidratación', 'Comida', 'Mochilas de agua', 'Herramientas', 'Combustible', 'Más personal', 'Ambulancia', 'Móvil / camioneta', 'Linternas / baterías'],
+  novedad: ['Foco controlado', 'Foco reactivado', 'Cambio de viento', 'Camino cortado', 'Llegamos al punto', 'Zona despejada', 'Nos replegamos', 'Sin novedad'],
+};
 export const tipoRep = id => TIPOS_REPORTE.find(t => t.id === id) || TIPOS_REPORTE[1];
 export const triageDe = id => TRIAGE.find(t => t.id === id);
 

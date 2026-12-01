@@ -1,7 +1,7 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable } from './util.js';
+import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable } from './util.js';
 
 registrarSW();
 // Evento: el del link, o el último usado (cuando se abre la app instalada)
@@ -220,7 +220,9 @@ function pasoReporte() {
     ${r.tipo === 'atencion' ? `<div class="label mt16">Triage</div>
       <div class="chips mt8">${TRIAGE.map(t => `<button class="chip" data-tri="${t.id}" style="${r.triage === t.id ? `background:${t.c};border-color:${t.c};color:#fff` : `border-color:${t.c}88`}">${t.t}</button>`).join('')}</div>
       <label class="field"><span class="label">Cantidad de pacientes</span><input class="input" id="rpac" type="number" min="1" max="999" inputmode="numeric" value="${r.pacientes ?? ''}" placeholder="1"></label>` : ''}
-    <label class="field"><span class="label">Detalle</span><textarea class="input" id="rtxt" rows="4" maxlength="1000" placeholder="${r.tipo === 'atencion' ? 'Ej: masculino ~40 años, inhalación de humo, consciente, saturación 92%. Solicito traslado.' : r.tipo === 'recursos' ? 'Ej: necesitamos agua para 8 personas y 2 mochilas.' : 'Contá qué pasa'}">${esc(r.texto)}</textarea></label>
+    <div class="label mt16">${r.tipo === 'urgente' ? '¿Qué pasa? · tocá una o varias' : 'Rápido · tocá una o varias'}</div>
+    <div class="chips mt8">${(FRASES_REPORTE[r.tipo] || []).map(f => { const on = r.frases.includes(f); const c = tipoRep(r.tipo).c; return `<button class="chip" data-frase="${esc(f)}" style="padding:10px 14px;font-size:14.5px;${on ? `background:${c};border-color:${c};color:#fff;font-weight:700` : ''}">${on ? ic.check('#fff', 14) + ' ' : ''}${esc(f)}</button>`; }).join('')}</div>
+    <label class="field"><span class="label">Detalle <span class="muted2">(opcional${r.tipo === 'urgente' ? '' : ' si marcaste algo arriba'})</span></span><textarea class="input" id="rtxt" rows="3" maxlength="800" placeholder="${r.tipo === 'atencion' ? 'Ej: masculino ~40 años, saturación 92%.' : r.tipo === 'recursos' ? 'Ej: para 8 personas.' : 'Algo más que quieras agregar'}">${esc(r.texto)}</textarea></label>
     <label class="field"><span class="label">Lugar / sector</span><input class="input" id="rlug" maxlength="120" placeholder="Ej: Sector norte, puesto 3" value="${esc(r.lugar)}"></label>
     <button class="btn ghost block mt12" data-gps style="${r.geo ? 'border-color:#166534;color:#86efac' : ''}">${ic.pin()} ${r.geo ? `Ubicación agregada (±${Math.round(r.geo.acc)} m)` : r.buscandoGps ? 'Buscando ubicación…' : r.gpsError ? 'Reintentar ubicación GPS' : 'Agregar mi ubicación GPS'}</button>
     <div id="rerr" class="small mt12" style="color:#f87171"></div>
@@ -234,11 +236,16 @@ function leerFormReporte() {
   r.texto = $('#rtxt')?.value ?? r.texto; r.lugar = $('#rlug')?.value ?? r.lugar;
   const pac = $('#rpac'); if (pac) r.pacientes = pac.value ? Math.max(1, Math.min(999, parseInt(pac.value, 10))) : null;
 }
+// Texto final del reporte: frases tocadas + lo escrito
+function detalleFinal(r) {
+  const partes = [...r.frases]; if (r.texto.trim()) partes.push(r.texto.trim());
+  return (partes.join('. ') || (r.tipo === 'urgente' ? 'URGENTE (sin detalle)' : '')).slice(0, 1000);
+}
 function validarReporte() {
   leerFormReporte();
   const r = st.rep;
   const err = t => { const e = $('#rerr'); if (e) e.textContent = t; return false; };
-  if (!r.texto.trim()) return err('Escribí el detalle del reporte.');
+  if (!r.texto.trim() && !r.frases.length && r.tipo !== 'urgente') return err('Tocá una opción o escribí el detalle.');
   if (r.tipo === 'atencion' && !r.triage) return err('Elegí el color de triage.');
   return true;
 }
@@ -247,7 +254,7 @@ function textoWhatsApp(r) {
   const l = [`${r.tipo === 'urgente' ? '🚨 URGENTE · ' : ''}*ETAC · REPORTE DE CAMPO*`,
     `*Evento:* ${st.ev.nombre} (${st.ev.id || eid})`,
     `*Tipo:* ${t.t}${tr ? ` · Triage *${tr.t.toUpperCase()}*` : ''}${r.tipo === 'atencion' ? ` · ${r.pacientes || 1} paciente${(r.pacientes || 1) > 1 ? 's' : ''}` : ''}`,
-    `*Detalle:* ${r.texto.trim()}`];
+    `*Detalle:* ${detalleFinal(r)}`];
   if (r.lugar.trim()) l.push(`*Lugar:* ${r.lugar.trim()}`);
   if (r.geo) l.push(`*GPS:* ${r.geo.lat},${r.geo.lng} (±${Math.round(r.geo.acc)} m) https://maps.google.com/?q=${r.geo.lat},${r.geo.lng}`);
   l.push(`*Efectivo:* ${st.yo.nombre} · Base ${baseNombre(st.yo.baseId)}${st.yo.guardia ? ' · Guardia ' + st.yo.guardia : ''}`);
@@ -291,7 +298,7 @@ async function enviarReporte(viaWA = false) {
     const res = await db.enviarReporte(eid, {
       autorId: st.yo.id, autorNombre: st.yo.nombre, autorBaseId: st.yo.baseId,
       tipo: r.tipo, triage: r.tipo === 'atencion' ? r.triage : '', pacientes: r.tipo === 'atencion' ? (r.pacientes || 1) : null,
-      texto: r.texto.trim(), lugar: r.lugar.trim(), geo: r.geo || null,
+      texto: detalleFinal(r), lugar: r.lugar.trim(), geo: r.geo || null,
     });
     if (viaWA) toast('Reporte guardado en la app y abierto en WhatsApp');
     else if (res.pendiente) setTimeout(() => ofrecerWhatsApp(texto), 50);
@@ -375,8 +382,8 @@ function bindGrupo() {
 function bindComunClick(e) {
   if (e.target.closest('[data-cambiar]')) { st.noSoyYo = true; st.q = ''; irA('buscar'); return true; }
   if (e.target.closest('[data-mio]')) { st.rep = null; st.resultado = null; irA('mio'); return true; }
-  if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); pedirGps(true); return true; }
-  if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
+  if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', frases: [], lugar: '', geo: null }; irA('reporte'); pedirGps(true); return true; }
+  if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', frases: [], lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
   if (e.target.closest('[data-comp-add]')) { irA('grupo'); return true; }
   if (e.target.closest('[data-instalar]')) { instalarApp(); return true; }
   if (e.target.closest('[data-otro]')) { localStorage.removeItem(ULT_KEY); location.href = 'registro.html'; return true; }
@@ -394,7 +401,8 @@ function bindComun() {
 function bindReporte() {
   app.onclick = e => {
     if (bindComunClick(e)) return;
-    const t = e.target.closest('[data-tipo]'); if (t) { leerFormReporte(); st.rep.tipo = t.dataset.tipo; render(); return; }
+    const t = e.target.closest('[data-tipo]'); if (t) { leerFormReporte(); if (st.rep.tipo !== t.dataset.tipo) st.rep.frases = []; st.rep.tipo = t.dataset.tipo; render(); return; }
+    const fr = e.target.closest('[data-frase]'); if (fr) { leerFormReporte(); const f = fr.dataset.frase, l = st.rep.frases; l.includes(f) ? l.splice(l.indexOf(f), 1) : l.push(f); const y = scrollY; render(); scrollTo(0, y); return; }
     const tr = e.target.closest('[data-tri]'); if (tr) { leerFormReporte(); st.rep.triage = tr.dataset.tri; render(); return; }
     if (e.target.closest('[data-gps]')) { pedirGps(); return; }
     if (e.target.closest('#renviar')) enviarReporte();
