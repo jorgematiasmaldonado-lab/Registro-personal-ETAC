@@ -3,7 +3,7 @@
 import { norm, personaId, soloDigitos, BASES_ETAC, GUARDIAS, isoDia, diaTurno } from './util.js';
 
 export const demo = true;
-const KEY = 'etac_demo_v5', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
+const KEY = 'etac_demo_v6', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
 let S = null;
 const subs = new Set();
 
@@ -54,6 +54,25 @@ async function sembrar() {
     // un chofer por móvil
     const vistos = new Set(); Object.values(s.registros[eid]).forEach(r => { if (r.movilId && !vistos.has(r.movilId)) { vistos.add(r.movilId); r.chofer = true; } });
   }
+  // Despliegue en curso (en representación de ETAC) con un recambio hecho
+  const dia = ms => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const DAY = 86400000; s.estadia = {};
+  const mkDesp = (eid, nombre, iniMs, nPrim, nSeg, recMs, finMs) => {
+    const elegidos = ids.slice().sort(() => rnd() - .5).slice(0, nPrim + nSeg);
+    const resp = elegidos[0];
+    s.eventos[eid] = { categoria: 'despliegue', tipo: 'Incendio', nombre, baseId: 'etac', baseNombre: 'ETAC · Dirección', creadoPor: 'Director ETAC (demo)', whatsapp: '3541000000', convoca: 'Servicio Nacional de Manejo del Fuego', responsable: { pid: resp, nombre: s.padron[resp].nombre }, responsableUid: 'u3', salida: dia(iniMs), regresoEst: dia(iniMs + 7 * DAY), relevo: recMs ? 2 : 1, recambios: recMs ? [{ n: 2, hora: recMs, dia: dia(recMs), regresan: nPrim - 2 }] : [], estado: finMs ? 'cerrado' : 'abierto', inicio: new Date(iniMs).toISOString(), cierre: finMs ? new Date(finMs).toISOString() : null };
+    s.registros[eid] = {}; s.reportes[eid] = {}; s.estadia[eid] = {};
+    elegidos.forEach((pid, i) => {
+      const p = s.padron[pid]; const seg = i >= nPrim; const t = seg ? recMs + 30 * 60000 + i * 60000 : iniMs + i * 90000;
+      const ms = movilesDe(p.baseId); const m = ms.length ? ms[i % ms.length] : null;
+      s.registros[eid][pid] = { nombre: p.nombre, baseId: p.baseId, baseNombre: s.bases.find(b => b.id === p.baseId).nombre, hora: new Date(t).toISOString(), porId: pid, porNombre: p.nombre, movilId: m ? m[0] : '', movilNombre: m ? m[1].nombre : '', chofer: i % 4 === 0 };
+      // los del primer grupo (salvo el responsable y uno más) vuelven en el recambio
+      if (recMs && !seg && i >= 2) s.estadia[eid][pid] = { periodos: [{ salida: dia(iniMs), regreso: dia(recMs) }], por: 'demo', hora: new Date(recMs).toISOString() };
+    });
+  };
+  mkDesp('DSP4R7', 'Incendio forestal El Bolsón – Río Negro', ahora - 5 * DAY, 12, 8, ahora - 2 * DAY, null);
+  mkDesp('H0DSP1', 'Incendios en Corrientes – Esteros del Iberá', ahora - 45 * DAY, 10, 0, null, ahora - 38 * DAY);
+
   // historial ficticio para estadísticas: operativos y capacitaciones de los últimos meses
   const TIP = ['Incendio', 'Búsqueda', 'Rescate', 'Accidente', 'Incendio', 'Evento masivo', 'Incendio'];
   for (let k = 0; k < 14; k++) {
@@ -179,18 +198,18 @@ export async function crearEvento(d) {
   await demora();
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const id = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
-  S.eventos[id] = { categoria: d.categoria || 'operativo', tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', instructor: d.instructor || '', lugar: d.lugar || '', horas: d.horas || null, estado: 'abierto', inicio: new Date().toISOString(), cierre: null };
+  S.eventos[id] = { categoria: d.categoria || 'operativo', tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', instructor: d.instructor || '', lugar: d.lugar || '', horas: d.horas || null, estado: 'abierto', inicio: new Date().toISOString(), cierre: null, ...(JSON.parse(JSON.stringify(d.extra || {}))) };
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
 export async function setWhatsappEvento(id, whatsapp) { S.eventos[id].whatsapp = whatsapp; cambio(); }
-export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; cambio(); }
+export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; if (S.estadia) delete S.estadia[eid]; cambio(); }
 export async function setEstadoEvento(id, estado, resumen) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }, resumen ? { resumen } : {}); cambio(); }
 export async function setResumenEvento(id, resumen) { S.eventos[id].resumen = resumen; cambio(); }
 export async function editarEvento(id, data) { Object.assign(S.eventos[id], data); cambio(); }
 export async function leerEventoCompleto(eid) {
   await demora(50);
   const conH = ([id, x]) => ({ id, ...x, hora: fecha(x.hora), respHora: fecha(x.respHora) });
-  return { regs: Object.entries(S.registros[eid] || {}).map(conH), reps: Object.entries(S.reportes[eid] || {}).map(conH), asig: { ...((S.asignaciones || {})[eid] || {}) }, movEst: { ...((S.movilEstado || {})[eid] || {}) } };
+  return { regs: Object.entries(S.registros[eid] || {}).map(conH), reps: Object.entries(S.reportes[eid] || {}).map(conH), asig: { ...((S.asignaciones || {})[eid] || {}) }, movEst: { ...((S.movilEstado || {})[eid] || {}) }, estadia: JSON.parse(JSON.stringify((S.estadia || {})[eid] || {})) };
 }
 
 /* ---------- registros ---------- */
@@ -266,3 +285,10 @@ export async function setMovilEstado(eid, mid, estado, por) { S.movilEstado = S.
 export const watchBitacora = (eid, cb) => sub(() => cb(Object.entries((S.bitacora || {})[eid] || {}).map(([id, b]) => ({ id, ...b, hora: fecha(b.hora) }))));
 export async function addBitacora(eid, e) { S.bitacora = S.bitacora || {}; (S.bitacora[eid] = S.bitacora[eid] || {})['b' + uid()] = { tipo: e.tipo, texto: String(e.texto || '').slice(0, 500), por: e.por || '', hora: new Date().toISOString() }; cambio(); return 'ok'; }
 export async function borrarBitacora(eid, id) { delete S.bitacora[eid][id]; cambio(); }
+
+/* ---------- despliegues: días de cada efectivo ---------- */
+export const watchEstadia = (eid, cb) => sub(() => cb(JSON.parse(JSON.stringify((S.estadia || {})[eid] || {}))));
+export async function setEstadias(eid, lista, por) {
+  await demora(); S.estadia = S.estadia || {}; const m = S.estadia[eid] = S.estadia[eid] || {};
+  lista.forEach(x => { m[x.pid] = { periodos: x.periodos, por: por || '', hora: new Date().toISOString() }; }); cambio();
+}

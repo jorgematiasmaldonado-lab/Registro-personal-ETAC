@@ -248,3 +248,22 @@ export function colorTexto(t) {
   let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return PALETA[h % PALETA.length];
 }
+
+/* ---------- Despliegues (en representación de ETAC, varios días) ---------- */
+export const BASE_ETAC = { id: 'etac', nombre: 'ETAC · Dirección' };
+const diaMs = iso => { const [y, m, d] = String(iso).split('-').map(Number); return Date.UTC(y, m - 1, d); };
+// Días contados desde que sale de la base hasta que regresa (ambos días incluidos)
+export const diasEntre = (salida, regreso) => salida && regreso ? Math.max(1, Math.round((diaMs(regreso) - diaMs(salida)) / 86400000) + 1) : 0;
+export const fmtDia = iso => iso ? iso.split('-').reverse().join('/') : '';
+// Períodos de un efectivo: los guardados o, si no hay, desde el día en que se registró
+export function periodosDe(reg, estadia) {
+  const e = estadia?.[reg.id];
+  if (e?.periodos?.length) return e.periodos;
+  return [{ salida: reg.hora ? isoDia(reg.hora) : null, regreso: null }];
+}
+// ¿Sigue en el despliegue? (su último período no tiene regreso)
+export const enDespliegue = (reg, estadia) => { const p = periodosDe(reg, estadia); return !p[p.length - 1].regreso; };
+// Días de un efectivo; los períodos abiertos cuentan hasta "hasta" (hoy o el cierre)
+export const diasDe = (reg, estadia, hasta) => periodosDe(reg, estadia).reduce((s, p) => s + diasEntre(p.salida, p.regreso || isoDia(hasta || new Date())), 0);
+// Relevo al que pertenece: 1 + recambios hechos antes de que se registrara
+export const relevoDe = (reg, ev) => 1 + (ev?.recambios || []).filter(r => reg.hora && r.hora <= reg.hora.getTime()).length;

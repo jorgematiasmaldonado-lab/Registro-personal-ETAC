@@ -8,6 +8,7 @@ import {
   BASES_ETAC, ROLES, ROLES_GLOBALES, rolNombre, GUARDIAS, guardiaDeTurno, diaTurno, isoDia, TRIAGE, TIPOS_REPORTE, tipoRep, triageDe, beep,
   normalizarWA, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable,
   SECTORES_NUM, SUBSECTORES, PARTES_INCENDIO, CARDINALES, TAREAS, etiquetaSector, colorTexto,
+  BASE_ETAC, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
 } from './util.js';
 import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
@@ -24,7 +25,9 @@ let vista = null; // {nombre, clave, update(kind), unmount()}
 const esDirector = () => ROLES_GLOBALES.includes(st.user?.rol);
 const esAdmin = () => st.user?.rol === 'admin';
 const puedeBase = baseId => esDirector() || (st.user && st.user.baseId === baseId);
-const baseNombre = id => st.bases.find(b => b.id === id)?.nombre || '—';
+// Un evento lo maneja su base, la Dirección o (en despliegues) el usuario designado como responsable
+const puedeEv = ev => !!ev && (puedeBase(ev.baseId) || (!!ev.responsableUid && ev.responsableUid === st.user?.uid));
+const baseNombre = id => id === BASE_ETAC.id ? BASE_ETAC.nombre : st.bases.find(b => b.id === id)?.nombre || '—';
 const col = id => colorBase(st.bases, id);
 
 /* =========================================================
@@ -47,8 +50,9 @@ function iniciarDatos() {
   dataSubs.push(db.watchPadronDni(m => { st.dni = m; avisar('dni'); }, onErr));
   dataSubs.push(db.watchConfig(c => { st.config = c || {}; avisar('config'); }, onErr));
   dataSubs.push(db.watchMoviles(m => { st.moviles = m.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true })); st.mmap = Object.fromEntries(m.map(x => [x.id, x])); avisar('moviles'); }, onErr));
+  // Director y Sub Director también ven los usuarios: designan al responsable de un despliegue
+  if (esDirector()) dataSubs.push(db.watchUsuarios(u => { st.usuarios = u; avisar('usuarios'); }, onErr));
   if (esAdmin()) {
-    dataSubs.push(db.watchUsuarios(u => { st.usuarios = u; avisar('usuarios'); }, onErr));
     dataSubs.push(db.watchPrevistos(p => { st.previstos = p; avisar('previstos'); }, onErr));
   }
 }
@@ -57,7 +61,7 @@ function desmontar() { vista?.unmount?.(); vista = null; }
 
 // Contexto compartido con informes.js y estadisticas.js
 function ctx() {
-  return { st, db, esDirector, esAdmin, puedeBase, baseNombre, col, abrirFicha: pid => fichaEfectivo(ctx(), pid) };
+  return { st, db, esDirector, esAdmin, puedeBase, baseNombre, col, abrirFicha: pid => fichaEfectivo(ctx(), pid), puedeEv };
 }
 
 /* =========================================================
@@ -163,23 +167,24 @@ function vistaEventos(root) {
   function pintar() {
     $('#esub').textContent = esDirector() ? 'Todas las bases de ETAC' : 'Base ' + baseNombre(st.user.baseId) + ' y operativos de otras bases';
     const ab = st.eventos.filter(e => e.estado === 'abierto').length;
-    const ncap = st.eventos.filter(e => e.categoria === 'capacitacion').length;
-    const filtros = [['abiertos', `Abiertos (${ab})`], ['todos', `Todos (${st.eventos.length})`], ['operativos', `Operativos (${st.eventos.length - ncap})`], ['capacitaciones', `Capacitaciones (${ncap})`]];
+    const ncap = st.eventos.filter(e => e.categoria === 'capacitacion').length, ndes = st.eventos.filter(e => e.categoria === 'despliegue').length;
+    const filtros = [['abiertos', `Abiertos (${ab})`], ['todos', `Todos (${st.eventos.length})`], ['operativos', `Operativos (${st.eventos.length - ncap - ndes})`], ['capacitaciones', `Capacitaciones (${ncap})`], ['despliegues', `Despliegues (${ndes})`]];
     if (!esDirector()) filtros.push(['mibase', 'Mi base']);
     $('#efil').innerHTML = filtros.map(([k, t]) => `<button class="chip ${filtro === k ? 'on' : ''}" data-f="${k}">${t}</button>`).join('');
     let lista = st.eventos;
     if (filtro === 'abiertos') lista = lista.filter(e => e.estado === 'abierto');
-    if (filtro === 'mibase') lista = lista.filter(e => e.baseId === st.user.baseId);
-    if (filtro === 'operativos') lista = lista.filter(e => e.categoria !== 'capacitacion');
+    if (filtro === 'mibase') lista = lista.filter(e => e.baseId === st.user.baseId || e.responsableUid === st.user.uid);
+    if (filtro === 'operativos') lista = lista.filter(e => !e.categoria || e.categoria === 'operativo');
+    if (filtro === 'despliegues') lista = lista.filter(e => e.categoria === 'despliegue');
     if (filtro === 'capacitaciones') lista = lista.filter(e => e.categoria === 'capacitacion');
     if (!st.cargado.eventos) { $('#elist').innerHTML = '<div class="spinner"></div>'; return; }
     $('#elist').innerHTML = lista.length ? lista.map(e => {
-      const ab = e.estado === 'abierto'; const cap = e.categoria === 'capacitacion';
-      return `<a class="card evcard ${ab ? 'abierto' : ''}" href="#/evento/${e.id}" style="${cap ? 'border-color:#1e3a8a;background:linear-gradient(150deg,#0f1d3d,#141417 60%)' : ''}">
-        <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${esc(e.tipo.toUpperCase())}<span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO' : 'CERRADO'}</span></div>
+      const ab = e.estado === 'abierto'; const cap = e.categoria === 'capacitacion', des = e.categoria === 'despliegue';
+      return `<a class="card evcard ${ab ? 'abierto' : ''}" href="#/evento/${e.id}" style="${cap ? 'border-color:#1e3a8a;background:linear-gradient(150deg,#0f1d3d,#141417 60%)' : des ? 'border-color:#854d0e;background:linear-gradient(150deg,#2a1d06,#141417 60%)' : ''}">
+        <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${des ? 'DESPLIEGUE · ' : ''}${esc(e.tipo.toUpperCase())}<span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO' : 'CERRADO'}</span></div>
         <div class="bb" style="font-size:19px;margin-top:8px">${esc(e.nombre)}</div>
-        <div class="small muted mt8">${cap ? `Instructor: ${esc(e.instructor || '—')} · ${e.horas ? e.horas + ' h · ' : ''}` : ''}Base ${esc(e.baseNombre)} · ${fechaHora(e.inicio)}${e.cierre ? ' → ' + hora(e.cierre) : ''}</div>
-        ${ab ? `<div class="row mt12"><span class="bb" style="font-size:34px;letter-spacing:-.03em">${cuentas[e.id] ?? '…'}</span><span class="muted small">${cap ? 'asistentes' : 'efectivos'}<br>registrados</span></div>` : e.resumen ? `<div class="small muted mt8">${e.resumen.total} ${cap ? 'asistentes' : 'efectivos'}${e.resumen.horasPersona ? ' · ' + Math.round(e.resumen.horasPersona) + ' horas-persona' : ''}</div>` : ''}
+        <div class="small muted mt8">${cap ? `Instructor: ${esc(e.instructor || '—')} · ${e.horas ? e.horas + ' h · ' : ''}` : ''}${des ? `A cargo: ${esc(e.responsable?.nombre || '—')} · Salida ${fmtDia(e.salida)}${ab ? ` · día ${diasEntre(e.salida, isoDia(new Date()))}` : e.cierre ? ' → ' + fecha(e.cierre) : ''}${e.relevo > 1 ? ` · relevo ${e.relevo}` : ''}` : `Base ${esc(e.baseNombre)} · ${fechaHora(e.inicio)}${e.cierre ? ' → ' + hora(e.cierre) : ''}`}</div>
+        ${ab ? `<div class="row mt12"><span class="bb" style="font-size:34px;letter-spacing:-.03em">${cuentas[e.id] ?? '…'}</span><span class="muted small">${cap ? 'asistentes' : 'efectivos'}<br>registrados</span></div>` : e.resumen ? `<div class="small muted mt8">${e.resumen.total} ${cap ? 'asistentes' : 'efectivos'}${des ? ` · ${e.resumen.diasPersona || 0} días-persona` : e.resumen.horasPersona ? ' · ' + Math.round(e.resumen.horasPersona) + ' horas-persona' : ''}</div>` : ''}
       </a>`;
     }).join('') : `<div class="card pad muted">${filtro === 'abiertos' ? 'No hay eventos abiertos. Tocá “Abrir evento” para crear uno.' : 'No hay eventos.'}</div>`;
   }
@@ -201,9 +206,16 @@ function modalNuevoEvento() {
     <div class="chips mt20" id="cats"></div>
     <div id="fop">
       <div class="label mt20">Tipo de evento</div><div class="chips mt8" id="tipos"></div>
-      <label class="field"><span class="label">Nombre / lugar</span><input class="input" id="nnom" placeholder="Ej: Incendio forestal Los Cocos" maxlength="90"></label>
+      <label class="field"><span class="label" id="lnom">Nombre / lugar</span><input class="input" id="nnom" placeholder="Ej: Incendio forestal Los Cocos" maxlength="90"></label>
       <label class="field"><span class="label">WhatsApp de la Mesa de Comando <span class="muted2">(opcional)</span></span><input class="input" id="nwa" inputmode="tel" placeholder="Ej: 3541 633175 (sin 0 ni 15)" value="${esc(localStorage.getItem('etac_wa_mesa') || '')}"></label>
       <div class="xs muted mt8">Si el efectivo no tiene datos, puede mandar el reporte por WhatsApp a este número.</div>
+    </div>
+    <div id="fdes" class="hide">
+      <label class="field"><span class="label">Quién convoca <span class="muted2">(opcional)</span></span><input class="input" id="dconv" maxlength="90" placeholder="Ej: Servicio Nacional de Manejo del Fuego"></label>
+      ${campoResponsable()}
+      <div class="row" style="gap:12px;align-items:flex-start">
+        <label class="field grow"><span class="label">Salida de la base</span><input class="input" id="dsal" type="date" value="${isoDia(new Date())}"></label>
+        <label class="field grow"><span class="label">Regreso estimado <span class="muted2">(opcional)</span></span><input class="input" id="dreg" type="date"></label></div>
     </div>
     <div id="fcap" class="hide">
       <label class="field"><span class="label">Tema de la capacitación</span><input class="input" id="ctema" placeholder="Ej: RCP y primeros auxilios" maxlength="90"></label>
@@ -212,21 +224,36 @@ function modalNuevoEvento() {
         <label class="field grow"><span class="label">Lugar</span><input class="input" id="clug" placeholder="Ej: Base Punilla" maxlength="80"></label>
         <label class="field" style="width:130px"><span class="label">Duración (h)</span><input class="input" id="choras" type="number" min="0.5" max="200" step="0.5" value="2"></label></div>
     </div>
-    <label class="field"><span class="label">Base que convoca</span><select class="input" id="nbase" ${esDirector() ? '' : 'disabled'}>${esDirector() && !st.user.baseId ? '<option value="">Elegí una base…</option>' : ''}${opBases}</select></label>
+    <label class="field" id="fbase"><span class="label">Base que convoca</span><select class="input" id="nbase" ${esDirector() ? '' : 'disabled'}>${esDirector() && !st.user.baseId ? '<option value="">Elegí una base…</option>' : ''}${opBases}</select></label>
     <div id="nerr" class="small mt12" style="color:#f87171"></div>
     <button class="btn red big block mt16" id="ncrear">${ic.qr()} Abrir evento y generar QR</button>`);
   const pintaTipos = () => { $('#tipos', m.el).innerHTML = TIPOS.map(t => `<button class="chip ${t === tipo ? 'on' : ''}" data-t="${t}">${t}</button>`).join(''); };
   pintaTipos();
-  const pintaCats = () => { $('#cats', m.el).innerHTML = [['operativo', 'Operativo'], ['capacitacion', 'Capacitación']].map(([k, t]) => `<button class="chip ${categoria === k ? 'on' : ''}" data-cat="${k}" style="padding:10px 18px;font-size:15px">${t}</button>`).join(''); $('#fop', m.el).classList.toggle('hide', categoria !== 'operativo'); $('#fcap', m.el).classList.toggle('hide', categoria === 'operativo'); };
+  const cats = [['operativo', 'Operativo'], ['capacitacion', 'Capacitación'], ...(esDirector() ? [['despliegue', 'Despliegue']] : [])];
+  const pintaCats = () => {
+    $('#cats', m.el).innerHTML = cats.map(([k, t]) => `<button class="chip ${categoria === k ? 'on' : ''}" data-cat="${k}" style="padding:10px 18px;font-size:15px">${t}</button>`).join('');
+    $('#fop', m.el).classList.toggle('hide', categoria === 'capacitacion'); $('#fcap', m.el).classList.toggle('hide', categoria !== 'capacitacion');
+    $('#fdes', m.el).classList.toggle('hide', categoria !== 'despliegue'); $('#fbase', m.el).classList.toggle('hide', categoria === 'despliegue');
+    $('#nnom', m.el).placeholder = categoria === 'despliegue' ? 'Destino. Ej: Incendio forestal El Bolsón, Río Negro' : 'Ej: Incendio forestal Los Cocos';
+    $('h2', m.el).textContent = categoria === 'despliegue' ? 'Nuevo despliegue de ETAC' : 'Abrir nuevo evento';
+    $('#lnom', m.el).textContent = categoria === 'despliegue' ? 'Destino' : 'Nombre / lugar';
+    $('#ncrear', m.el).innerHTML = `${ic.qr()} ${categoria === 'despliegue' ? 'Abrir despliegue y generar QR' : 'Abrir evento y generar QR'}`;
+  };
   pintaCats();
   $('#cats', m.el).onclick = e => { const b = e.target.closest('[data-cat]'); if (b) { categoria = b.dataset.cat; pintaCats(); } };
   $('#tipos', m.el).onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tipo = b.dataset.t; pintaTipos(); } };
   setTimeout(() => $('#nnom', m.el).focus(), 50);
   $('#ncrear', m.el).onclick = async () => {
-    const cap = categoria === 'capacitacion';
+    const cap = categoria === 'capacitacion', des = categoria === 'despliegue';
+    let extra = null;
+    if (des) {
+      const r = leerResponsable(m.el); if (r.error) return $('#nerr', m.el).textContent = r.error;
+      const salida = $('#dsal', m.el).value; if (!salida) return $('#nerr', m.el).textContent = 'Indicá la fecha de salida.';
+      extra = { convoca: limpiaNombre($('#dconv', m.el).value), responsable: r.responsable, responsableUid: r.uid, salida, regresoEst: $('#dreg', m.el).value || '', relevo: 1, recambios: [] };
+    }
     const nombre = limpiaNombre($(cap ? '#ctema' : '#nnom', m.el).value);
-    const baseId = esDirector() ? $('#nbase', m.el).value : st.user.baseId;
-    if (!nombre) return $('#nerr', m.el).textContent = cap ? 'Escribí el tema de la capacitación.' : 'Escribí el nombre o lugar del evento.';
+    const baseId = des ? BASE_ETAC.id : esDirector() ? $('#nbase', m.el).value : st.user.baseId;
+    if (!nombre) return $('#nerr', m.el).textContent = cap ? 'Escribí el tema de la capacitación.' : des ? 'Escribí el destino del despliegue.' : 'Escribí el nombre o lugar del evento.';
     const instructor = limpiaNombre($('#cinst', m.el).value), lugar = limpiaNombre($('#clug', m.el).value), horasCap = Number($('#choras', m.el).value) || null;
     if (cap && !instructor) return $('#nerr', m.el).textContent = 'Escribí el nombre del instructor.';
     if (!baseId) return $('#nerr', m.el).textContent = 'Elegí la base que convoca.';
@@ -236,10 +263,27 @@ function modalNuevoEvento() {
     const b = $('#ncrear', m.el); b.disabled = true; b.textContent = 'Creando…';
     try {
       const id = await db.crearEvento(cap ? { categoria, tipo: 'Capacitación', nombre, instructor, lugar, horas: horasCap, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email }
-        : { categoria, tipo, nombre, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, whatsapp });
+        : { categoria, tipo, nombre, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, whatsapp, extra });
       m.close(); sessionStorage.setItem('etac_abrir_qr', id); location.hash = '#/evento/' + id;
     } catch (er) { $('#nerr', m.el).textContent = errorMsg(er); b.disabled = false; b.innerHTML = 'Abrir evento y generar QR'; }
   };
+}
+
+/* ---------- responsable a cargo de un despliegue ---------- */
+// Cualquier efectivo de ETAC que designe la Dirección; si tiene usuario, lo maneja desde la app
+function campoResponsable(ev) {
+  const usu = st.usuarios.filter(u => u.activo !== false).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+  return `<label class="field"><span class="label">Responsable a cargo</span><input class="input" id="dresp" list="dresplist" placeholder="Escribí el apellido y elegilo de la lista" autocomplete="off" value="${esc(ev?.responsable?.nombre ? etiquetaResp(ev.responsable.pid) : '')}"></label>
+    <datalist id="dresplist">${st.padron.filter(p => p.activo !== false).map(p => `<option value="${esc(etiquetaResp(p.id))}"></option>`).join('')}</datalist>
+    <label class="field"><span class="label">Usuario que lo maneja desde la app <span class="muted2">(opcional)</span></span><select class="input" id="duser"><option value="">Sólo la Dirección</option>${usu.map(u => `<option value="${u.id}" ${ev?.responsableUid === u.id ? 'selected' : ''}>${esc(u.nombre || u.email)} · ${esc(rolNombre(u.rol))}${u.baseId ? ' · ' + esc(baseNombre(u.baseId)) : ''}</option>`).join('')}</select></label>
+    <div class="xs muted mt8">Si el responsable tiene usuario, elegilo acá: va a poder hacer recambios, asignar y cerrar el despliegue desde su celular.</div>`;
+}
+const etiquetaResp = pid => { const p = st.pmap[pid]; return p ? `${p.nombre} — Base ${baseNombre(p.baseId)}` : ''; };
+function leerResponsable(el) {
+  const v = $('#dresp', el).value.trim();
+  const p = st.padron.find(x => etiquetaResp(x.id) === v) || st.padron.find(x => norm(x.nombre) === norm(v.split(' — ')[0]));
+  if (!p) return { error: 'Elegí el responsable a cargo de la lista del padrón.' };
+  return { responsable: { pid: p.id, nombre: p.nombre }, uid: $('#duser', el).value || '' };
 }
 
 /* =========================================================
@@ -248,8 +292,12 @@ function modalNuevoEvento() {
 function vistaPanel(root, eid) {
   let ev = undefined, regs = [], reps = [], asig = {}, movEst = {}, bita = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', fm = '', tab = 'personal', frep = 'abiertos';
   let fbit = 'todo', bitaAbierta = localStorage.getItem('etac_bita_abierta') === '1';
+  let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá, reg = regresaron)
   const sel = new Set(); let mapa = null;
   const esCap = () => ev?.categoria === 'capacitacion';
+  const esDes = () => ev?.categoria === 'despliegue';
+  const activo = r => !esDes() || (ev.estado === 'abierto' && enDespliegue(r, est));
+  const hasta = () => ev?.cierre || new Date();
   const por = () => st.user.nombre || 'Mesa de Comando';
   const log = (tipo, texto) => db.addBitacora(eid, { tipo, texto, por: por() }).catch(() => {});
   const nuevos = new Map(); const vistos = new Set(); const repVistos = new Set();
@@ -259,30 +307,35 @@ function vistaPanel(root, eid) {
 
   function cabecera() {
     if (ev === null) { $('#phead').innerHTML = `<div class="card pad mt20"><div class="bb" style="font-size:20px">Evento no encontrado</div><a class="btn ghost mt16" href="#/eventos">${ic.back()} Volver</a></div>`; $('#pbody').innerHTML = ''; return; }
-    const ab = ev.estado === 'abierto'; const puede = puedeBase(ev.baseId); const cap = esCap();
+    const ab = ev.estado === 'abierto'; const puede = puedeEv(ev); const cap = esCap(), des = esDes();
     $('#phead').innerHTML = `<div class="evhead">
       <a href="#/eventos" class="iconbtn" title="Volver">${ic.back(22)}</a>
-      <div style="flex:1 1 360px;min-width:0"><div class="row xs bb wrap" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${esc(ev.tipo.toUpperCase())} · BASE ${esc(ev.baseNombre.toUpperCase())}
+      <div style="flex:1 1 360px;min-width:0"><div class="row xs bb wrap" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${des ? `DESPLIEGUE · ${esc(ev.tipo.toUpperCase())} · EN REPRESENTACIÓN DE ETAC` : `${esc(ev.tipo.toUpperCase())} · BASE ${esc(ev.baseNombre.toUpperCase())}`}
         <span class="live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO · desde ' + hora(ev.inicio) : 'CERRADO · ' + fechaHora(ev.cierre)}</span></div>
         <h1 style="margin-top:6px">${esc(ev.nombre)}</h1>
-        ${cap ? `<div class="small muted mt8">Instructor/a: <b style="color:#fff">${esc(ev.instructor || '—')}</b>${ev.lugar ? ' · ' + esc(ev.lugar) : ''}${ev.horas ? ' · ' + ev.horas + ' h' : ''}${puede ? ` · <button data-a="editcap" style="text-decoration:underline">editar</button>` : ''}</div>`
+        ${des ? `<div class="small muted mt8" style="line-height:1.6">A cargo: <b style="color:#fff">${esc(ev.responsable?.nombre || '—')}</b>${ev.convoca ? ' · Convoca: ' + esc(ev.convoca) : ''}${puede && esDirector() ? ` · <button data-a="resp" style="text-decoration:underline">cambiar</button>` : ''}<br>
+          ${ev.whatsapp ? `<span style="color:#86efac">WhatsApp Mesa: ${esc(fmtWA(ev.whatsapp))}</span> · ` : ''}Salida ${fmtDia(ev.salida)} · <b style="color:#fcd34d">día ${diasEntre(ev.salida, isoDia(hasta()))}</b>${ev.regresoEst ? ' · regreso estimado ' + fmtDia(ev.regresoEst) : ''} · relevo ${ev.relevo || 1}${(ev.recambios || []).length ? ` (${ev.recambios.length} recambio${ev.recambios.length > 1 ? 's' : ''})` : ''}</div>` : ''}
+        ${des ? '' : cap ? `<div class="small muted mt8">Instructor/a: <b style="color:#fff">${esc(ev.instructor || '—')}</b>${ev.lugar ? ' · ' + esc(ev.lugar) : ''}${ev.horas ? ' · ' + ev.horas + ' h' : ''}${puede ? ` · <button data-a="editcap" style="text-decoration:underline">editar</button>` : ''}</div>`
         : `<button class="small mt8 row" style="gap:6px;color:${ev.whatsapp ? '#86efac' : 'var(--m)'}" data-a="wa" ${puede ? '' : 'disabled'}>${ic.msg(15)} ${ev.whatsapp ? 'WhatsApp Mesa: ' + esc(fmtWA(ev.whatsapp)) : 'Sin WhatsApp de Mesa'}${puede ? ' · <u>cambiar</u>' : ''}</button>`}</div>
       <div class="row wrap" style="flex:1 1 420px;justify-content:flex-end">
         ${ab ? `<button class="btn ghost sm" data-a="qr">${ic.qr()} Mostrar QR</button><button class="btn ghost sm" data-a="manual">${ic.plus()} Registrar efectivo</button>` : ''}
         ${DEMO && ab ? `<button class="btn ghost sm" data-a="simular" style="border-color:#6b4e0a;color:#fcd34d">Simular llegada</button>${cap ? '' : `<button class="btn ghost sm" data-a="simrep" style="border-color:#6b4e0a;color:#fcd34d">Simular reporte</button>`}` : ''}
+        ${des && ab && puede ? `<button class="btn sm" data-a="recambio" style="background:#854d0e;border-color:#a16207">⇄ Recambio</button>` : ''}
+        ${des ? `<button class="btn ghost sm" data-a="partediario">${ic.print()} Parte diario</button>` : ''}
         ${cap ? `<button class="btn ghost sm" data-a="asistencia">${ic.print()} Lista de asistencia</button><button class="btn ghost sm" data-a="constancias" style="border-color:#1e3a8a;color:#93c5fd">${ic.dl()} Constancias</button>`
         : `<button class="btn ghost sm" data-a="informe" style="border-color:#1e3a8a;color:#93c5fd">${ic.print()} Informe ejecutivo</button>`}
         <button class="btn ghost sm" data-a="excel">${ic.dl()} Excel</button>
         <button class="btn ghost sm" data-a="print">${ic.print()} Parte</button>
-        ${puede ? (ab ? `<button class="btn red sm" data-a="cerrar">Cerrar evento</button>` : `<button class="btn ghost sm" data-a="reabrir">Reabrir</button>`) : ''}
+        ${puede ? (ab ? `<button class="btn red sm" data-a="cerrar">${des ? 'Cerrar despliegue' : 'Cerrar evento'}</button>` : `<button class="btn ghost sm" data-a="reabrir">Reabrir</button>`) : ''}
         ${esAdmin() ? `<button class="iconbtn" data-a="borrar" title="Eliminar evento (sólo Administrador)" style="color:#f87171">${ic.trash(19)}</button>` : ''}
       </div></div>`;
   }
   function esqueleto() {
     $('#pbody').innerHTML = `<div class="pgrid">
       <div style="display:flex;flex-direction:column;gap:16px">
-        <div class="card pad hero" style="${esCap() ? 'background:linear-gradient(140deg,#0f1d3d,#141417 70%);border-color:#1e3a8a' : ''}"><div class="label" style="color:${esCap() ? '#93c5fd' : '#ff8a82'}">${esCap() ? 'Asistentes a la capacitación' : 'Efectivos en el operativo'}</div>
+        <div class="card pad hero" style="${esCap() ? 'background:linear-gradient(140deg,#0f1d3d,#141417 70%);border-color:#1e3a8a' : esDes() ? 'background:linear-gradient(140deg,#2a1d06,#141417 70%);border-color:#854d0e' : ''}"><div class="label" style="color:${esCap() ? '#93c5fd' : esDes() ? '#fcd34d' : '#ff8a82'}">${esCap() ? 'Asistentes a la capacitación' : esDes() ? (ev.estado === 'abierto' ? 'En el despliegue ahora' : 'Efectivos que participaron') : 'Efectivos en el operativo'}</div>
           <div class="bigcount mt8" id="pcount">0</div><div class="chips mt12" id="psub"></div></div>
+        ${esDes() ? `<div class="card pad"><div class="label" style="margin-bottom:10px">Relevos</div><div id="prel"></div></div>` : ''}
         ${esCap() ? '' : `<div class="card pad"><div class="row" style="margin-bottom:10px"><div class="label">Móviles y dotaciones</div><span class="xs muted right" id="pmovn"></span></div><div id="pmov"></div></div>`}
         <div class="card pad"><div class="label" style="margin-bottom:10px">Por base</div><div id="pbases"></div></div>
         ${esCap() ? '' : `<div class="card pad"><div class="label" style="margin-bottom:10px">Por sector</div><div id="psect"></div></div>`}
@@ -297,7 +350,7 @@ function vistaPanel(root, eid) {
             <div class="chips" id="fchips"></div></div>
           <div id="finfo" class="small muted" style="padding:10px 16px"></div>
           <div id="selbar" class="row wrap hide" style="padding:10px 16px;background:#1f0b0a;border-top:1px solid #4a1612;border-bottom:1px solid #4a1612;gap:10px"></div>
-          <div class="tablewrap" style="max-height:calc(100vh - 270px)"><table><thead><tr><th style="width:34px"><input type="checkbox" id="selall" title="Seleccionar todos los que se ven"></th><th>Hora</th><th>Apellido y nombre</th><th class="col-m-hide">DNI</th><th>Base</th><th>Guardia</th>${esCap() ? '' : '<th>Móvil</th><th>Sector / Tarea</th>'}<th class="col-m-hide">Registrado por</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+          <div class="tablewrap" style="max-height:calc(100vh - 270px)"><table><thead><tr><th style="width:34px"><input type="checkbox" id="selall" title="Seleccionar todos los que se ven"></th><th>Hora</th><th>Apellido y nombre</th><th class="col-m-hide">DNI</th><th>Base</th><th>Guardia</th>${esDes() ? '<th>Días</th>' : ''}${esCap() ? '' : '<th>Móvil</th><th>Sector / Tarea</th>'}<th class="col-m-hide">Registrado por</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
         </div>
         <div id="treportes" class="hide">
           <div class="row wrap" style="padding:14px 16px;border-bottom:1px solid var(--b);gap:8px" id="rfil"></div>
@@ -323,17 +376,19 @@ function vistaPanel(root, eid) {
   }
   function filtrados() {
     const d = soloDigitos(q); const porDni = d.length >= 3 && d.length === q.replace(/[\s.]/g, '').length;
-    return regs.filter(r => (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fm || (fm === '-' ? !r.movilId : r.movilId === fm)) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
+    return regs.filter(r => (!esDes() || !fe || (fe === 'act') === activo(r)) && (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fm || (fm === '-' ? !r.movilId : r.movilId === fm)) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
   }
   function resumen() {
     const n = regs.length;
-    $('#pcount').textContent = n;
-    $('#tcp').textContent = n;
+    const nAct = regs.filter(activo).length;
+    $('#pcount').textContent = esDes() && ev.estado === 'abierto' ? nAct : n;
+    $('#tcp').textContent = esDes() ? nAct : n;
     const hace10 = Date.now() - 10 * 60000;
     const recientes = regs.filter(r => r.hora && r.hora.getTime() > hace10).length;
     const nb = new Set(regs.map(r => r.baseId)).size;
     const t = turno();
-    $('#psub').innerHTML = `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
+    if (esDes()) pintarRelevos();
+    $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">${regs.reduce((s2, r) => s2 + diasDe(r, est, hasta()), 0)} días-persona</span>` : `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
     const cnt = {}; regs.forEach(r => cnt[r.baseId] = (cnt[r.baseId] || 0) + 1);
     const max = Math.max(1, ...Object.values(cnt));
     const lista = [...st.bases].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0) || a.nombre.localeCompare(b.nombre));
@@ -346,7 +401,7 @@ function vistaPanel(root, eid) {
     const cg = { A: 0, B: 0, C: 0, '': 0 }; regs.forEach(r => cg[guardiaDe(r.id)] = (cg[guardiaDe(r.id)] || 0) + 1);
     const maxg = Math.max(1, ...Object.values(cg));
     $('#pguard').innerHTML = [...GUARDIAS, ''].filter(g => g || cg['']).map(g => `<button class="baserow" data-fg="${g || '-'}" style="${fg && fg !== g ? 'opacity:.35' : ''}"><span class="n">${g ? 'Guardia ' + g : 'Sin guardia'}${g && g === t ? ' <span class="gchip turno" style="height:18px;font-size:10px">TURNO</span>' : ''}</span><div class="bar"><div style="width:${cg[g] / maxg * 100}%;background:${g === t ? '#22c55e' : '#71717a'}"></div></div><b>${cg[g]}</b></button>`).join('');
-    $('#fchips').innerHTML = `<button class="chip ${fb || fg || fs || fm ? '' : 'on'}" data-fb="">Todas (${n})</button>` + (fs ? `<button class="chip on" data-fs="${esc(fs)}">${fs === '-' ? 'Sin asignar' : esc(fs)} ✕</button>` : '') + (fm ? `<button class="chip on" data-fm="${esc(fm)}">${fm === '-' ? 'Sin móvil' : esc(st.mmap[fm]?.nombre || regs.find(r => r.movilId === fm)?.movilNombre || 'Móvil')} ✕</button>` : '') + lista.filter(b => cnt[b.id] || fb === b.id).map(b => `<button class="chip ${fb === b.id ? 'on' : ''}" data-fb="${b.id}"><span class="dot" style="background:${fb === b.id ? '#fff' : col(b.id)}"></span>${esc(b.nombre)} (${cnt[b.id] || 0})</button>`).join('')
+    $('#fchips').innerHTML = (esDes() ? [['act', `Siguen allá (${nAct})`], ['reg', `Regresaron (${n - nAct})`], ['', `Todos (${n})`]].map(([k, t]) => `<button class="chip ${fe === k ? 'on' : ''}" data-fe="${k}" style="${fe === k ? 'background:#a16207;border-color:#a16207' : ''}">${t}</button>`).join('') + '<span style="width:8px"></span>' : '') + `<button class="chip ${fb || fg || fs || fm ? '' : 'on'}" data-fb="">${esDes() ? 'Todas las bases' : `Todas (${n})`}</button>` + (fs ? `<button class="chip on" data-fs="${esc(fs)}">${fs === '-' ? 'Sin asignar' : esc(fs)} ✕</button>` : '') + (fm ? `<button class="chip on" data-fm="${esc(fm)}">${fm === '-' ? 'Sin móvil' : esc(st.mmap[fm]?.nombre || regs.find(r => r.movilId === fm)?.movilNombre || 'Móvil')} ✕</button>` : '') + lista.filter(b => cnt[b.id] || fb === b.id).map(b => `<button class="chip ${fb === b.id ? 'on' : ''}" data-fb="${b.id}"><span class="dot" style="background:${fb === b.id ? '#fff' : col(b.id)}"></span>${esc(b.nombre)} (${cnt[b.id] || 0})</button>`).join('')
       + GUARDIAS.filter(g => cg[g]).map(g => `<button class="chip ${fg === g ? 'on' : ''}" data-fg="${g}">Guardia ${g} (${cg[g]})</button>`).join('');
     const pq = $('#pqr');
     if (pq && ev && ev.estado === 'abierto' && !pq.dataset.ok) {
@@ -359,26 +414,27 @@ function vistaPanel(root, eid) {
     const lista = filtrados().sort((a, b) => b.hora - a.hora);
     const ahora = Date.now(); const t = turno();
     $('#finfo').innerHTML = `Mostrando <b style="color:#fff">${lista.length}</b> de ${regs.length} efectivos${q.trim() ? ` · búsqueda “${esc(q)}”` : ''}${fb ? ` · Base ${esc(baseNombre(fb))}` : ''}${fg ? ` · Guardia ${fg}` : ''}${fs ? ` · ${fs === '-' ? 'Sin sector' : esc(fs)}` : ''}${fm ? ` · ${fm === '-' ? 'Sin móvil' : esc(regs.find(r => r.movilId === fm)?.movilNombre || '')}` : ''}`;
-    const puede = ev && puedeBase(ev.baseId); const cap = esCap();
+    const puede = puedeEv(ev); const cap = esCap(), des = esDes();
     for (const id of [...sel]) if (!regs.some(r => r.id === id)) sel.delete(id);
     const sb = $('#selbar'); sb.classList.toggle('hide', !sel.size);
-    sb.innerHTML = sel.size ? `<b>${sel.size} seleccionado${sel.size > 1 ? 's' : ''}</b>${cap ? '' : `<button class="btn red sm" data-asig="sel">${ic.pin(15)} Asignar sector / tarea</button><button class="btn ghost sm" data-quitar="sel">Quitar asignación</button>`}<button class="btn ghost sm right" data-limpiar>Limpiar selección</button>` : '';
+    sb.innerHTML = sel.size ? `<b>${sel.size} seleccionado${sel.size > 1 ? 's' : ''}</b>${cap ? '' : `<button class="btn red sm" data-asig="sel">${ic.pin(15)} Asignar sector / tarea</button><button class="btn ghost sm" data-quitar="sel">Quitar asignación</button>`}${des && puede ? `<button class="btn sm" data-fechas="sel" style="background:#854d0e;border-color:#a16207">Salida / regreso</button>` : ''}<button class="btn ghost sm right" data-limpiar>Limpiar selección</button>` : '';
     const sa = $('#selall'); if (sa) { const vis = lista.map(r => r.id); sa.checked = vis.length > 0 && vis.every(id => sel.has(id)); }
     $('#rows').innerHTML = lista.map(r => {
       const nuevo = nuevos.has(r.id) && ahora - nuevos.get(r.id) < 90000;
       const por = r.porId === r.id ? 'Él/ella mismo/a' : (r.porNombre || '—');
       const g = guardiaDe(r.id);
       const a = asig[r.id];
-      return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${hora(r.hora)}</td>
+      return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}${des && !activo(r) ? ';opacity:.55' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${des ? `<span class="xs">${fecha(r.hora).slice(0, 5)}</span><br>` : ''}${hora(r.hora)}</td>
         <td><div class="row" style="gap:10px">${avatar(r.nombre, col(r.baseId))}<span class="b">${esc(r.nombre)}</span>${nuevo ? '<span class="tag">NUEVO</span>' : ''}${r.pendiente ? '<span class="tag gray">enviando</span>' : ''}</div></td>
         <td class="col-m-hide" style="color:#c4c4cc">${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td>
         <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre)}</span></td>
         <td>${g ? `<span class="gchip ${g === t ? 'turno' : ''}" title="${g === t ? 'De turno' : t ? 'De franco' : ''}">${g}</span>${t && g !== t ? ' <span class="xs muted col-m-hide">franco</span>' : ''}` : '<span class="muted">—</span>'}</td>
+        ${des ? (() => { const pe = periodosDe(r, est), u = pe[pe.length - 1], d = diasDe(r, est, hasta()); return `<td><button ${puede ? `data-fechas="${r.id}"` : 'disabled'} style="text-align:left"><span style="white-space:nowrap"><b style="font-size:16px">${d}</b> <span class="xs muted">día${d === 1 ? '' : 's'}</span></span><div class="xs" style="white-space:nowrap;color:${u.regreso ? '#9a9aa3' : '#fcd34d'}">${u.regreso ? 'Volvió ' + fmtDia(u.regreso).slice(0, 5) : 'R' + relevoDe(r, ev) + ' · salió ' + fmtDia(u.salida).slice(0, 5)}</div></button></td>`; })() : ''}
         ${cap ? '' : `<td>${r.movilId ? `<button data-fm="${esc(r.movilId)}" style="text-align:left"><b>${esc(String(r.movilNombre || '').replace(/^Móvil\s*/i, ''))}</b>${r.chofer ? ' <span class="tag" style="background:#1e3a8a">CHOFER</span>' : ''}</button>` : '<span class="muted xs">—</span>'}</td>`}
         ${cap ? '' : `<td><button data-asig="${r.id}" style="text-align:left;max-width:240px">${a ? `<span class="tag" style="background:${colorTexto(a.sector || a.tarea)};white-space:normal">${esc(a.sector || 'Sin sector')}</span>${a.tarea ? `<div class="xs muted" style="margin-top:3px">${esc(a.tarea)}</div>` : ''}` : `<span class="xs" style="color:#ff8a82;text-decoration:underline">Asignar</span>`}</button></td>`}
         <td class="col-m-hide muted">${esc(por)}</td>
         <td style="text-align:right">${puede ? `<button class="iconbtn" title="Quitar registro" data-del="${r.id}">${ic.trash()}</button>` : ''}</td></tr>`;
-    }).join('') || `<tr><td colspan="10" class="muted" style="padding:30px;text-align:center">${regs.length ? 'Sin coincidencias.' : 'Todavía no se registró nadie. Compartí el QR o el link.'}</td></tr>`;
+    }).join('') || `<tr><td colspan="11" class="muted" style="padding:30px;text-align:center">${regs.length ? 'Sin coincidencias.' : 'Todavía no se registró nadie. Compartí el QR o el link.'}</td></tr>`;
   }
   const EST = { nuevo: ['NUEVO', '#ff3b30'], visto: ['VISTO', '#60a5fa'], resuelto: ['RESUELTO', '#22c55e'] };
   function reportes() {
@@ -410,10 +466,90 @@ function vistaPanel(root, eid) {
         </div></div>`;
     }).join('') || `<div class="muted" style="padding:30px;text-align:center">${reps.length ? 'No hay reportes en este filtro.' : 'Todavía no hay reportes. Los efectivos registrados pueden enviarlos desde su celular (mismo link del QR).'}</div>`;
   }
+  let feIni = false;
   function todo() {
     if (ev === undefined) return; cabecera(); if (ev === null) return;
-    if (!$('#pcount') || $('#pbody').dataset.cap !== String(esCap())) { esqueleto(); $('#pbody').dataset.cap = String(esCap()); }
+    if (!feIni) { feIni = true; if (ev.estado !== 'abierto') fe = ''; }
+    const clave = `${ev.categoria}|${ev.estado}`;
+    if (!$('#pcount') || $('#pbody').dataset.cap !== clave) { esqueleto(); $('#pbody').dataset.cap = clave; }
     resumen(); filas(); reportes(); pintarBitacora(); if (mapa) mapa.pintar(reps);
+  }
+
+  /* ---------- DESPLIEGUE: relevos, recambio y fechas ---------- */
+  function pintarRelevos() {
+    const box = $('#prel'); if (!box) return;
+    const rs = {}; regs.forEach(r => { const n = relevoDe(r, ev); const x = rs[n] = rs[n] || { n, tot: 0, act: 0, bases: new Set() }; x.tot++; if (activo(r)) x.act++; x.bases.add(r.baseId); });
+    const rc = ev.recambios || [];
+    box.innerHTML = Object.values(rs).sort((a, b) => a.n - b.n).map(x => {
+      const desde = x.n === 1 ? ev.salida : rc.find(r => r.n === x.n)?.dia;
+      return `<div class="row" style="padding:8px 0;border-bottom:1px solid #1f1f24;gap:10px"><span class="tag" style="background:${x.n === (ev.relevo || 1) ? '#a16207' : '#3f3f46'}">RELEVO ${x.n}</span>
+        <div class="grow xs muted">desde ${fmtDia(desde)} · ${x.bases.size} base${x.bases.size === 1 ? '' : 's'}</div>
+        <div style="text-align:right"><b>${x.act}</b><span class="xs muted"> de ${x.tot}</span><div class="xs muted">siguen allá</div></div></div>`;
+    }).join('') || '<div class="muted small">Todavía no se registró nadie.</div>';
+  }
+  function modalRecambio() {
+    const act = regs.filter(activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    const actual = ev.relevo || 1;
+    const marcados = new Set(act.filter(r => relevoDe(r, ev) === actual && r.id !== ev.responsable?.pid).map(r => r.id));
+    const m = modal(`<h2>Recambio de personal</h2>
+      <div class="small muted mt8">Marcá a los que <b style="color:#fff">regresan a su base</b>. El despliegue sigue abierto: los que lleguen después de esto se registran con el mismo QR y quedan como <b style="color:#fcd34d">Relevo ${actual + 1}</b>.</div>
+      <label class="field"><span class="label">Fecha de regreso</span><input class="input" id="rcdia" type="date" value="${isoDia(new Date())}"></label>
+      <div class="row mt16"><button class="small" data-rtodos style="text-decoration:underline">Marcar / desmarcar todos</button><span class="small muted right" id="rccnt"></span></div>
+      <div class="card list mt8" style="max-height:330px;overflow:auto">${act.map(r => `<label class="item" style="padding:9px 12px;cursor:pointer"><input type="checkbox" data-rc="${r.id}" ${marcados.has(r.id) ? 'checked' : ''}><div class="grow"><b>${esc(r.nombre)}</b><div class="xs muted">Base ${esc(baseNombre(r.baseId))} · relevo ${relevoDe(r, ev)} · ${diasDe(r, est, new Date())} días${r.id === ev.responsable?.pid ? ' · <span style="color:#fcd34d">responsable a cargo</span>' : ''}</div></div></label>`).join('') || '<div class="item muted small">No hay nadie en el despliegue.</div>'}</div>
+      <div id="rcerr" class="small mt12" style="color:#f87171"></div>
+      <button class="btn big block mt16" id="rcok" style="background:#a16207;border-color:#a16207"></button>`);
+    const cnt = () => { $('#rccnt', m.el).textContent = `${marcados.size} de ${act.length}`; $('#rcok', m.el).textContent = `Registrar recambio · regresan ${marcados.size}`; };
+    cnt();
+    m.el.onchange = e => { const cb = e.target.closest('[data-rc]'); if (cb) { cb.checked ? marcados.add(cb.dataset.rc) : marcados.delete(cb.dataset.rc); cnt(); } };
+    m.el.onclick = e => { if (e.target.closest('[data-rtodos]')) { const todos = marcados.size !== act.length; $$('[data-rc]', m.el).forEach(cb => { cb.checked = todos; todos ? marcados.add(cb.dataset.rc) : marcados.delete(cb.dataset.rc); }); cnt(); } };
+    $('#rcok', m.el).onclick = async () => {
+      const dia = $('#rcdia', m.el).value; if (!dia) return $('#rcerr', m.el).textContent = 'Indicá la fecha de regreso.';
+      const ids = [...marcados];
+      if (!ids.length && !await confirmar('No marcaste a nadie que regrese. ¿Abrir igual un nuevo relevo?', { ok: 'Sí, nuevo relevo' })) return;
+      const b = $('#rcok', m.el); b.disabled = true; b.textContent = 'Guardando…';
+      try {
+        await db.setEstadias(eid, ids.map(id => { const r = regs.find(x => x.id === id); const pe = periodosDe(r, est).map(x => ({ ...x })); pe[pe.length - 1].regreso = dia; return { pid: id, periodos: pe }; }), por());
+        const n = actual + 1;
+        await db.editarEvento(eid, { relevo: n, recambios: [...(ev.recambios || []), { n, hora: Date.now(), dia, regresan: ids.length }] });
+        log('estado', `Recambio: regresan ${ids.length} efectivos (${fmtDia(dia)}). Empieza el relevo ${n}.`);
+        m.close(); toast(`Recambio registrado. Los que lleguen ahora son el relevo ${n}.`, 'info');
+      } catch (er) { $('#rcerr', m.el).textContent = errorMsg(er); b.disabled = false; cnt(); }
+    };
+  }
+  function modalFechas(ids) {
+    const lista = ids.map(id => regs.find(r => r.id === id)).filter(Boolean); if (!lista.length) return;
+    const uno = lista.length === 1 ? lista[0] : null;
+    const pe = uno ? periodosDe(uno, est) : null; const u = pe ? pe[pe.length - 1] : null;
+    const m = modal(`<h2>Salida y regreso</h2><div class="small muted mt8">${uno ? esc(uno.nombre) : lista.length + ' efectivos seleccionados'} · los días se cuentan desde que sale de la base hasta que regresa, ambos incluidos.</div>
+      ${uno && pe.length > 1 ? `<div class="small mt12">Períodos anteriores: ${pe.slice(0, -1).map(x => `${fmtDia(x.salida)} → ${fmtDia(x.regreso)}`).join(' · ')}</div>` : ''}
+      <div class="row" style="gap:12px;align-items:flex-start">
+        <label class="field grow"><span class="label">Salida de la base</span><input class="input" id="fsal" type="date" value="${uno ? u.salida || '' : ''}" placeholder="sin cambios"></label>
+        <label class="field grow"><span class="label">Regreso <span class="muted2">(vacío = sigue allá)</span></span><input class="input" id="freg" type="date" value="${uno ? u.regreso || '' : ''}"></label></div>
+      ${!uno ? '<div class="xs muted mt8">Lo que dejes vacío no se cambia. Para que vuelvan a figurar como “siguen allá”, usá el botón de abajo.</div>' : ''}
+      <div id="ferr" class="small mt12" style="color:#f87171"></div>
+      <button class="btn red big block mt16" id="fok">Guardar</button>
+      ${uno && u.regreso && ev.estado === 'abierto' ? `<button class="btn ghost block mt8" id="freinc">Vuelve a incorporarse (nuevo período desde hoy)</button>` : ''}
+      ${!uno ? `<button class="btn ghost block mt8" id="fsigue">Marcar que siguen allá (borrar regreso)</button>` : ''}`);
+    const guardar = async (fn, txt) => {
+      try { await db.setEstadias(eid, lista.map(r => { const p = periodosDe(r, est).map(x => ({ ...x })); fn(p); return { pid: r.id, periodos: p }; }), por()); log('estado', txt); m.close(); toast('Fechas actualizadas'); }
+      catch (er) { $('#ferr', m.el).textContent = errorMsg(er); }
+    };
+    $('#fok', m.el).onclick = () => {
+      const sal = $('#fsal', m.el).value, reg = $('#freg', m.el).value;
+      if (sal && reg && reg < sal) return $('#ferr', m.el).textContent = 'El regreso no puede ser antes de la salida.';
+      const quien = uno ? uno.nombre : `${lista.length} efectivos`;
+      guardar(p => { const x = p[p.length - 1]; if (sal) x.salida = sal; if (uno) x.regreso = reg || null; else if (reg) x.regreso = reg; }, `${quien}: salida ${fmtDia(sal) || 'sin cambios'}${reg ? ', regreso ' + fmtDia(reg) : uno ? ', sigue allá' : ''}`);
+    };
+    $('#freinc', m.el)?.addEventListener('click', () => guardar(p => p.push({ salida: isoDia(new Date()), regreso: null }), `${uno.nombre} vuelve a incorporarse`));
+    $('#fsigue', m.el)?.addEventListener('click', () => guardar(p => { p[p.length - 1].regreso = null; }, `${lista.length} efectivos siguen en el despliegue`));
+  }
+  function modalResponsable() {
+    const m = modal(`<h2>Responsable a cargo</h2><div class="small muted mt8">Lo designa el Director o el Sub Director.</div>${campoResponsable(ev)}<div id="rerr" class="small mt12" style="color:#f87171"></div><button class="btn red block mt16" id="rok">Guardar</button>`);
+    $('#rok', m.el).onclick = async () => {
+      const r = leerResponsable(m.el); if (r.error) return $('#rerr', m.el).textContent = r.error;
+      try { await db.editarEvento(eid, { responsable: r.responsable, responsableUid: r.uid }); log('estado', `Responsable a cargo: ${r.responsable.nombre}`); m.close(); toast('Responsable actualizado'); }
+      catch (er) { $('#rerr', m.el).textContent = errorMsg(er); }
+    };
   }
 
   /* ---------- MÓVILES Y DOTACIONES ---------- */
@@ -465,7 +601,7 @@ function vistaPanel(root, eid) {
         <div class="bb" style="font-size:17px">Bitácora del evento</div><span class="xs muted">${items.length} entrada${items.length === 1 ? '' : 's'}</span>
         ${bitaAbierta ? `<div class="chips">${tipos.map(([k, t]) => `<button class="chip ${fbit === k ? 'on' : ''}" data-fbit="${k}" style="padding:5px 11px;font-size:12.5px">${t}</button>`).join('')}</div>` : ''}
         <button class="btn ghost sm right" data-bita-toggle>${bitaAbierta ? '▲ Contraer' : '▼ Ver todo'}</button></div>
-      ${bitaAbierta && puedeBase(ev.baseId) ? `<div class="row" style="padding:12px 18px;gap:10px;border-bottom:1px solid var(--b)"><input class="input grow" id="bnota" maxlength="500" placeholder="Agregar una nota a la bitácora (ej.: Se pide apoyo aéreo)" style="padding:10px 14px;font-size:15px"><button class="btn red sm" data-bnota>${ic.plus(15)} Agregar</button></div>` : ''}
+      ${bitaAbierta && puedeEv(ev) ? `<div class="row" style="padding:12px 18px;gap:10px;border-bottom:1px solid var(--b)"><input class="input grow" id="bnota" maxlength="500" placeholder="Agregar una nota a la bitácora (ej.: Se pide apoyo aéreo)" style="padding:10px 14px;font-size:15px"><button class="btn red sm" data-bnota>${ic.plus(15)} Agregar</button></div>` : ''}
       <div style="${bitaAbierta ? 'max-height:420px;overflow:auto' : ''}">${mostrar.map(i => `<div class="row" style="padding:9px 18px;gap:12px;border-bottom:1px solid #1f1f24;align-items:flex-start">
         <span class="xs muted" style="width:44px;flex:none;padding-top:2px">${hora(i.hora)}</span><span style="width:9px;height:9px;border-radius:50%;background:${i.color};flex:none;margin-top:6px"></span>
         <div class="grow small" style="line-height:1.45">${i.html}${i.por ? ` <span class="xs muted">· ${esc(i.por)}</span>` : ''}</div>
@@ -520,6 +656,7 @@ function vistaPanel(root, eid) {
   const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(errorMsg(er), 'err'));
   const unMov = db.watchMovilEstado(eid, m => { movEst = m; if (ev) { resumen(); } }, () => {});
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
+  const unEst = db.watchEstadia(eid, e => { est = e; if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const tick = setInterval(() => { if ($('#rows')) { filas(); resumen(); } }, 30000);
 
   root.onclick = async e => {
@@ -527,6 +664,8 @@ function vistaPanel(root, eid) {
     const f = e.target.closest('[data-fb]'); if (f) { fb = f.dataset.fb === fb ? '' : f.dataset.fb; if (!f.dataset.fb) { fg = ''; fs = ''; fm = ''; } resumen(); filas(); return; }
     const g = e.target.closest('[data-fg]'); if (g) { const v = g.dataset.fg === '-' ? '' : g.dataset.fg; fg = fg === v ? '' : v; resumen(); filas(); return; }
     const fr = e.target.closest('[data-fr]'); if (fr) { frep = fr.dataset.fr; reportes(); return; }
+    const feb = e.target.closest('[data-fe]'); if (feb) { fe = feb.dataset.fe; sel.clear(); resumen(); filas(); return; }
+    const fch = e.target.closest('[data-fechas]'); if (fch) { modalFechas(fch.dataset.fechas === 'sel' ? [...sel] : [fch.dataset.fechas]); return; }
     const fmb = e.target.closest('[data-fm]'); if (fmb) { fm = fm === fmb.dataset.fm ? '' : fmb.dataset.fm; resumen(); filas(); return; }
     const mv = e.target.closest('[data-movil]'); if (mv) { modalMovil(mv.dataset.movil); return; }
     if (e.target.closest('[data-bita-toggle]')) { bitaAbierta = !bitaAbierta; localStorage.setItem('etac_bita_abierta', bitaAbierta ? '1' : '0'); pintarBitacora(); return; }
@@ -555,18 +694,23 @@ function vistaPanel(root, eid) {
     if (a === 'manual') modalRegistroManual(ev, () => regs);
     if (a === 'simular') db.simularLlegada(eid);
     if (a === 'simrep') db.simularReporte(eid);
-    const extra = { movEst, bitacora: itemsBitacora(ev, regs, reps, bita) };
+    const extra = { movEst, est, bitacora: itemsBitacora(ev, regs, reps, bita) };
+    if (a === 'recambio') modalRecambio();
+    if (a === 'resp') modalResponsable();
+    if (a === 'partediario') informes.modalParteDiario(ctx(), ev, { regs, reps, est, bitacora: extra.bitacora });
     if (a === 'excel') exportarEvento(ev, regs, reps, asig, extra);
     if (a === 'print') imprimirEvento(ev, regs, reps, asig);
-    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, bitacora: extra.bitacora, dotaciones: dotaciones() });
+    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, est, bitacora: extra.bitacora, dotaciones: dotaciones() });
     if (a === 'asistencia') informes.imprimirAsistencia(ctx(), ev, regs);
     if (a === 'constancias') informes.modalConstancias(ctx(), ev, regs);
     if (a === 'editcap') modalEditarCapacitacion(ev);
-    if (a === 'cerrar' && await confirmar(esCap() ? '¿Cerrar la capacitación? Ya no se aceptan registros y quedan disponibles las constancias.' : '¿Cerrar el evento? Ya no se aceptarán registros ni reportes nuevos.', { ok: esCap() ? 'Cerrar capacitación' : 'Cerrar evento', peligro: true })) {
+    if (a === 'cerrar' && await confirmar(esCap() ? '¿Cerrar la capacitación? Ya no se aceptan registros y quedan disponibles las constancias.' : esDes() ? `¿Cerrar el despliegue? Los ${regs.filter(activo).length} que siguen allá quedan con regreso hoy y se calculan los días de cada uno.` : '¿Cerrar el evento? Ya no se aceptarán registros ni reportes nuevos.', { ok: esCap() ? 'Cerrar capacitación' : esDes() ? 'Cerrar despliegue' : 'Cerrar evento', peligro: true })) {
       try {
         const evc = { ...ev, cierre: new Date() };
-        await db.setEstadoEvento(eid, 'cerrado', resumenEvento(evc, regs, reps, asig, guardiaDe));
-        log('estado', esCap() ? 'Capacitación cerrada' : 'Evento cerrado'); toast(esCap() ? 'Capacitación cerrada' : 'Evento cerrado', 'info');
+        if (esDes()) { const hoy = isoDia(new Date()); const abiertos = regs.filter(activo); if (abiertos.length) await db.setEstadias(eid, abiertos.map(r => { const p = periodosDe(r, est).map(x => ({ ...x })); p[p.length - 1].regreso = hoy; return { pid: r.id, periodos: p }; }), por()); abiertos.forEach(r => { const p = periodosDe(r, est).map(x => ({ ...x })); p[p.length - 1].regreso = hoy; est[r.id] = { periodos: p }; }); }
+        await db.setEstadoEvento(eid, 'cerrado', resumenEvento(evc, regs, reps, asig, guardiaDe, est));
+        const nom = esCap() ? 'Capacitación cerrada' : esDes() ? 'Despliegue cerrado' : 'Evento cerrado';
+        log('estado', nom); toast(nom, 'info');
       } catch (er) { toast(errorMsg(er), 'err'); }
     }
     if (a === 'borrar') { modalBorrarEvento(ev, regs, reps, asig); return; }
@@ -576,7 +720,7 @@ function vistaPanel(root, eid) {
   };
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', 'moviles', '*'].includes(kind)) todo(); },
-    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); clearInterval(tick); mapa?.m?.remove(); },
+    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); clearInterval(tick); mapa?.m?.remove(); },
   };
 }
 
@@ -880,6 +1024,7 @@ function filasReportes(reps) {
   return reps.slice().sort((a, b) => a.hora - b.hora).map(r => [fecha(r.hora), hora(r.hora), tipoRep(r.tipo).t, triageDe(r.triage)?.t || '', r.pacientes ?? '', r.autorNombre, baseNombre(r.autorBaseId), r.texto, r.lugar || '', r.geo ? `${r.geo.lat},${r.geo.lng}` : '', r.estado, r.respuesta || '', r.respPor || '']);
 }
 async function exportarEvento(ev, regs, reps = [], asig = {}, extra = {}) {
+  const des = ev.categoria === 'despliegue';
   const datos = filasEvento(regs, asig);
   const nombreArch = `ETAC_${ev.tipo}_${ev.id}_${fecha(ev.inicio).replace(/\//g, '-')}`.replace(/\s+/g, '_');
   try {
@@ -898,6 +1043,13 @@ async function exportarEvento(ev, regs, reps = [], asig = {}, extra = {}) {
       const ws4 = X.utils.aoa_to_sheet([['Móvil', 'Tipo', 'Estado en el operativo', 'Chofer', 'Dotación', 'Integrantes'], ...Object.entries(dm).map(([id, d]) => [d.n, st.mmap[id]?.tipo || '', ({ operativo: 'Operativo', fuera_servicio: 'Fuera de servicio', en_base: 'Volvió a base' })[extra.movEst?.[id]?.estado || 'operativo'], d.ch, d.dot.length, d.dot.join(', ')])]);
       ws4['!cols'] = [{ wch: 14 }, { wch: 8 }, { wch: 20 }, { wch: 28 }, { wch: 9 }, { wch: 90 }];
       X.utils.book_append_sheet(wb, ws4, 'Móviles');
+    }
+    if (des) {
+      const hasta = ev.cierre || new Date();
+      const filas = regs.slice().sort((x, y) => relevoDe(x, ev) - relevoDe(y, ev) || x.nombre.localeCompare(y.nombre)).map(r => { const pe = periodosDe(r, extra.est || {}); return [r.nombre, st.dni[r.id] || '', baseNombre(r.baseId), relevoDe(r, ev), pe.map(x => fmtDia(x.salida)).join(' / '), pe.map(x => x.regreso ? fmtDia(x.regreso) : 'Sigue allá').join(' / '), diasDe(r, extra.est || {}, hasta)]; });
+      const wsd = X.utils.aoa_to_sheet([[`Despliegue · ${ev.nombre} · A cargo: ${ev.responsable?.nombre || ''}`], [], ['Apellido y nombre', 'DNI', 'Base', 'Relevo', 'Salida de la base', 'Regreso', 'Días'], ...filas, [], ['TOTAL días-persona', '', '', '', '', '', filas.reduce((t, f) => t + f[6], 0)]]);
+      wsd['!cols'] = [{ wch: 34 }, { wch: 12 }, { wch: 20 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 7 }];
+      X.utils.book_append_sheet(wb, wsd, 'Días por efectivo');
     }
     if (extra.bitacora?.length) { const ws5 = X.utils.aoa_to_sheet([['Fecha', 'Hora', 'Tipo', 'Detalle', 'Por'], ...extra.bitacora.map(b => [fecha(b.hora), hora(b.hora), b.tipo, b.texto, b.por || ''])]); ws5['!cols'] = [{ wch: 11 }, { wch: 7 }, { wch: 12 }, { wch: 90 }, { wch: 24 }]; X.utils.book_append_sheet(wb, ws5, 'Bitácora'); }
     X.writeFile(wb, nombreArch + '.xlsx');

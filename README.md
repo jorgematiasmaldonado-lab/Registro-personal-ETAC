@@ -69,6 +69,14 @@ Debajo del panel hay una bitácora con la cronología del evento: apertura, lleg
 ## Capacitaciones
 Al abrir un evento se elige **Operativo** o **Capacitación** (tema, instructor, lugar y horas). Los asistentes se registran con el mismo QR, sin móvil ni reportes. La Mesa imprime la **lista de asistencia** (con columna de firma) y las **constancias individuales** (una hoja por efectivo, con DNI completo). Al cerrar la capacitación, cada efectivo puede descargar su constancia desde el celular.
 
+## Despliegues (en representación de ETAC)
+Para cuando ETAC viaja varios días a otra provincia con personal de todas las bases. Lo abren el Director, el Sub Director o el Administrador (**Abrir evento → Despliegue**): destino, quién convoca, **responsable a cargo** (cualquier efectivo del padrón), fecha de salida y regreso estimado. No pertenece a ninguna base: figura como “ETAC · Dirección”.
+- Si el responsable tiene usuario, se lo elige en “Usuario que lo maneja”: puede hacer recambios, asignar, anotar en la bitácora y cerrar desde su celular.
+- **Días:** cada efectivo cuenta desde que sale de su base hasta que regresa, ambos días incluidos. Las fechas se corrigen tocando la columna Días (o “Salida / regreso” para varios a la vez).
+- **Recambio:** se marca quiénes regresan y la fecha. El despliegue sigue abierto: los que se registran después forman el relevo siguiente. Se puede repetir las veces que haga falta.
+- **Parte diario:** quiénes estaban en el lugar ese día, quiénes salieron o regresaron, novedades de la bitácora y reportes.
+- Al cerrar, los que seguían allá quedan con regreso ese día. El informe ejecutivo trae relevos y días por efectivo, y las estadísticas suman **días de despliegue** (no horas).
+
 ## Informe ejecutivo
 Cada operativo tiene un botón **Informe ejecutivo**: documento A4 en azul con los logos, dirigido al Director, Sub Director, un Jefe de Cuartel de Bomberos o a quien corresponda. Trae resumen redactado, indicadores, personal por base y guardia, móviles y dotaciones, sectores, reportes destacados, cronología, observaciones, firmas y anexo opcional con el listado del personal. Se imprime o se guarda como PDF.
 
@@ -111,10 +119,13 @@ padron/{pid}               nombre, nombreBusq, baseId, guardia, cargo, dniFin, a
 padronDni/{pid}            dni                                   (sólo usuarios)
 publico/padron             lista {pid: [nombre, baseId, dniFin, guardia]}
 moviles/{id}               nombre, baseId, tipo, patente, estado
-eventos/{codigo}           categoria (operativo|capacitacion), tipo, nombre, baseId, baseNombre, creadoPor,
+eventos/{codigo}           categoria (operativo|capacitacion|despliegue), tipo, nombre, baseId, baseNombre, creadoPor,
                            whatsapp, instructor, lugar, horas, estado, inicio, cierre, resumen
+                           despliegue: convoca, responsable {pid, nombre}, responsableUid, salida,
+                           regresoEst, relevo, recambios [{n, hora, dia, regresan}]
   registros/{pid}          nombre, baseId, baseNombre, hora, porId, porNombre, movilId, movilNombre, chofer
   movilEstado/{movilId}    estado, por, hora
+  estadia/{pid}            periodos [{salida, regreso}] (sólo despliegues)
   bitacora/{id}            tipo, texto, por, hora
   asignaciones/{pid}       sector, tarea, det, por, hora
   reportes/{id}            uid, autorId, autorNombre, autorBaseId, tipo, triage, pacientes,

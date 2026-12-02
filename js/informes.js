@@ -1,6 +1,6 @@
 // Informes imprimibles: informe ejecutivo del evento, lista de asistencia y constancias
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
-import { $, $$, esc, fmtDni, hora, fecha, fechaHora, modal, toast, rolNombre, tipoRep, triageDe, TRIAGE, TIPOS_REPORTE } from './util.js';
+import { $, $$, esc, fmtDni, hora, fecha, fechaHora, modal, toast, rolNombre, tipoRep, triageDe, TRIAGE, TIPOS_REPORTE, isoDia, fmtDia, diasEntre, diasDe, periodosDe, relevoDe, enDespliegue } from './util.js';
 import { resumenEvento } from './resumen.js';
 
 const AZUL = '#0b2a5b', AZUL2 = '#1d4ed8', CELESTE = '#e8f0fe';
@@ -91,10 +91,12 @@ export function modalInforme(c, ev, datos) {
   };
 }
 
-function htmlInforme(c, ev, { regs, reps, asig, movEst, bitacora, dotaciones }, op) {
+function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, bitacora, dotaciones }, op) {
   const { st, baseNombre } = c;
   const guardiaDe = id => st.pmap[id]?.guardia || '';
-  const R = resumenEvento(ev, regs, reps, asig, guardiaDe);
+  const R = resumenEvento(ev, regs, reps, asig, guardiaDe, est);
+  const des = ev.categoria === 'despliegue';
+  const hasta = ev.cierre || new Date();
   const abierto = ev.estado === 'abierto';
   const nb = Object.keys(R.porBase).length;
   const movs = dotaciones.filter(d => d.id !== '-');
@@ -106,16 +108,26 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, bitacora, dotaciones }, 
 
   // Resumen narrativo armado con los datos
   const parr = [];
+  if (des) {
+    const nRel = Object.keys(R.relevos || {}).length, siguen = regs.filter(r => abierto && enDespliegue(r, est)).length;
+    parr.push(`El ${fechaLarga(new Date(ev.salida + 'T12:00'))} partió el contingente de ETAC rumbo a <b>${esc(ev.nombre)}</b>${ev.convoca ? `, convocado por ${esc(ev.convoca)}` : ''}, a cargo de <b>${esc(ev.responsable?.nombre || '—')}</b>, en representación de la Institución. ${abierto ? `Al día de hoy el despliegue continúa: lleva <b>${R.duracionDias} días</b> y siguen en el lugar <b>${siguen} efectivos</b>.` : `El despliegue finalizó el ${fechaLarga(ev.cierre)}, con una duración de <b>${R.duracionDias} días</b>.`}`);
+    parr.push(`Participaron <b>${plural(R.total, 'efectivo')}</b> de ${plural(nb, 'base')}${movs.length ? ` con ${plural(movs.length, 'móvil', 'móviles')}` : ''}, organizados en <b>${plural(nRel, 'relevo')}</b>${(ev.recambios || []).length ? ` (${plural(ev.recambios.length, 'recambio')} de personal)` : ''}. En total se sumaron <b>${R.diasPersona} días-persona</b>, contados desde la salida de cada efectivo de su base hasta su regreso.`);
+  } else
   parr.push(`El ${fechaLarga(ev.inicio)}, a las ${hora(ev.inicio)} h, la Base ${esc(ev.baseNombre)} abrió el evento <b>${esc(ev.tipo)} — ${esc(ev.nombre)}</b>${ev.creadoPor ? `, a cargo de ${esc(ev.creadoPor)}` : ''}. ${abierto ? `Al momento de este informe (${hora(new Date())} h) el operativo continúa <b>en curso</b>, con ${durTxt(R.duracionHoras)} de duración.` : `El evento se cerró a las ${hora(ev.cierre)} h${ev.cierre && fecha(ev.cierre) !== fecha(ev.inicio) ? ` del ${fecha(ev.cierre)}` : ''}, con una duración total de ${durTxt(R.duracionHoras)}.`}`);
-  if (R.total) parr.push(`Se presentaron <b>${plural(R.total, 'efectivo')}</b> de ${plural(nb, 'base')}${movs.length ? ` en <b>${plural(movs.length, 'móvil', 'móviles')}</b>` : ''}. ${baseMax ? `La base con mayor presencia fue ${esc(baseNombre(baseMax[0]))} (${baseMax[1]}). ` : ''}${t50 ? `La mitad del personal ya estaba registrado a las ${hora(t50)} h. ` : ''}En total se sumaron <b>${n1(R.horasPersona)} horas-persona</b> de trabajo.`);
+  if (R.total && !des) parr.push(`Se presentaron <b>${plural(R.total, 'efectivo')}</b> de ${plural(nb, 'base')}${movs.length ? ` en <b>${plural(movs.length, 'móvil', 'móviles')}</b>` : ''}. ${baseMax ? `La base con mayor presencia fue ${esc(baseNombre(baseMax[0]))} (${baseMax[1]}). ` : ''}${t50 ? `La mitad del personal ya estaba registrado a las ${hora(t50)} h. ` : ''}En total se sumaron <b>${n1(R.horasPersona)} horas-persona</b> de trabajo.`);
   if (nrep) parr.push(`Desde el terreno se recibieron <b>${plural(nrep, 'reporte')}</b>${R.pacientes ? `, con <b>${plural(R.pacientes, 'paciente atendido', 'pacientes atendidos')}</b>` : ''}${urg.length ? ` y <b style="color:#b91c1c">${plural(urg.length, 'urgencia')}</b>` : ''}. ${reps.filter(r => r.estado !== 'resuelto').length ? `Quedan ${reps.filter(r => r.estado !== 'resuelto').length} reportes sin resolver.` : 'Todos los reportes quedaron resueltos.'}`);
   else parr.push('No se recibieron reportes de campo durante el evento.');
 
-  const kpis = [[R.total, 'Efectivos'], [nb, 'Bases'], [movs.length, 'Móviles'], [durTxt(R.duracionHoras), 'Duración'],
+  const kpis = des ? [[R.total, 'Efectivos'], [nb, 'Bases'], [Object.keys(R.relevos || {}).length, 'Relevos'], [R.duracionDias + ' días', 'Duración'],
+    [R.diasPersona, 'Días-persona'], [movs.length, 'Móviles'], [nrep, 'Reportes'], [R.pacientes, 'Pacientes']]
+    : [[R.total, 'Efectivos'], [nb, 'Bases'], [movs.length, 'Móviles'], [durTxt(R.duracionHoras), 'Duración'],
     [n1(R.horasPersona), 'Horas-persona'], [nrep, 'Reportes'], [R.pacientes, 'Pacientes'], [urg.length, 'Urgencias']];
+  // Despliegue: relevos y días por base
+  const diasBase = {}; if (des) Object.values(R.personas).forEach(([b, , , d]) => { diasBase[b] = (diasBase[b] || 0) + (d || 0); });
+  const tRel = des ? Object.keys(R.relevos || {}).map(Number).sort((a, b) => a - b).map(n => { const rs = regs.filter(r => relevoDe(r, ev) === n); const desde = n === 1 ? ev.salida : (ev.recambios || []).find(x => x.n === n)?.dia; return `<tr><td><b>Relevo ${n}</b></td><td>${fmtDia(desde)}</td><td style="text-align:right">${rs.length}</td><td>${new Set(rs.map(r => r.baseId)).size}</td><td style="text-align:right">${rs.filter(r => !abierto || !enDespliegue(r, est)).length}</td><td style="text-align:right">${rs.reduce((t, r) => t + diasDe(r, est, hasta), 0)}</td></tr>`; }).join('') : '';
 
   const maxB = Math.max(1, ...Object.values(R.porBase));
-  const tBases = Object.entries(R.porBase).sort((a, b) => b[1] - a[1]).map(([b, n]) => `<tr><td>${esc(baseNombre(b))}</td><td style="text-align:right"><b>${n}</b></td><td>${Math.round(n / R.total * 100)}%</td><td>${barra(n, maxB)}</td></tr>`).join('');
+  const tBases = Object.entries(R.porBase).sort((a, b) => b[1] - a[1]).map(([b, n]) => `<tr><td>${esc(baseNombre(b))}</td><td style="text-align:right"><b>${n}</b></td><td>${des ? diasBase[b] + ' d' : Math.round(n / R.total * 100) + '%'}</td><td>${barra(n, maxB)}</td></tr>`).join('');
   const tGuard = ['A', 'B', 'C'].filter(g => R.porGuardia[g]).map(g => `<tr><td>Guardia ${g}</td><td style="text-align:right"><b>${R.porGuardia[g]}</b></td></tr>`).join('');
   const EST = { operativo: 'Operativo', fuera_servicio: 'Fuera de servicio', en_base: 'Volvió a base' };
   const tMov = movs.map(d => { const ch = d.regs.find(r => r.chofer); return `<tr><td><b>${esc(d.nombre)}</b>${st.mmap[d.id]?.tipo ? ' · ' + esc(st.mmap[d.id].tipo) : ''}</td><td>${esc(ch?.nombre || '—')}</td><td style="text-align:right">${d.regs.length}</td><td>${EST[movEst[d.id]?.estado || 'operativo']}</td></tr>`; }).join('');
@@ -129,16 +141,19 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, bitacora, dotaciones }, 
 
   const de = `${esc(st.user.nombre || st.user.email)} — ${esc(rolNombre(st.user.rol))}${st.user.baseId ? ' · Base ' + esc(baseNombre(st.user.baseId)) : ''}`;
   return `<div class="inf">
-    ${banda('Equipo Técnico de Acción ante Catástrofes · Informe ejecutivo', `${esc(ev.tipo)} · ${esc(ev.nombre)}`, `Base que convoca: ${esc(ev.baseNombre)} · ${fechaHora(ev.inicio)}${ev.cierre ? ' → ' + fechaHora(ev.cierre) : ' · en curso'} · Código ${esc(ev.id)}`)}
+    ${des ? banda('Equipo Técnico de Acción ante Catástrofes · Informe ejecutivo de despliegue', `${esc(ev.tipo)} · ${esc(ev.nombre)}`, `En representación de ETAC · A cargo: ${esc(ev.responsable?.nombre || '—')} · Salida ${fmtDia(ev.salida)}${ev.cierre ? ' → regreso ' + fecha(ev.cierre) : ' · en curso'} · Código ${esc(ev.id)}`)
+    : banda('Equipo Técnico de Acción ante Catástrofes · Informe ejecutivo', `${esc(ev.tipo)} · ${esc(ev.nombre)}`, `Base que convoca: ${esc(ev.baseNombre)} · ${fechaHora(ev.inicio)}${ev.cierre ? ' → ' + fechaHora(ev.cierre) : ' · en curso'} · Código ${esc(ev.id)}`)}
     <div class="meta"><div><b>Para:</b> ${esc(op.dest)}${op.nom ? '<br>' + esc(op.nom) : ''}</div><div><b>De:</b> ${de}</div>
-      <div><b>Fecha del informe:</b> ${fechaLarga(new Date())}, ${hora(new Date())} h</div><div><b>Estado:</b> ${abierto ? 'En curso (informe parcial)' : 'Cerrado'}</div></div>
+      <div><b>Fecha del informe:</b> ${fechaLarga(new Date())}, ${hora(new Date())} h</div><div><b>Estado:</b> ${abierto ? 'En curso (informe parcial)' : 'Cerrado'}</div>
+      ${des ? `<div><b>Responsable a cargo:</b> ${esc(ev.responsable?.nombre || '—')}</div><div><b>Convoca:</b> ${esc(ev.convoca || '—')}</div>` : ''}</div>
     <h3>Resumen</h3>${parr.map(p => `<p>${p}</p>`).join('')}
     <div class="kpis">${kpis.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
     <div class="cols avoid">
-      <div><h3>Personal por base</h3><table><thead><tr><th>Base</th><th>Efect.</th><th>%</th><th></th></tr></thead><tbody>${tBases || '<tr><td colspan="4">Sin registros</td></tr>'}</tbody></table>
+      <div><h3>Personal por base</h3><table><thead><tr><th>Base</th><th>Efect.</th><th>${des ? 'Días' : '%'}</th><th></th></tr></thead><tbody>${tBases || '<tr><td colspan="4">Sin registros</td></tr>'}</tbody></table>
         ${tGuard ? `<h3>Por guardia</h3><table><thead><tr><th>Guardia</th><th>Efect.</th></tr></thead><tbody>${tGuard}</tbody></table>` : ''}</div>
       <div><h3>Sectores asignados</h3><table><thead><tr><th>Sector</th><th>Efect.</th></tr></thead><tbody>${tSect}<tr><td style="color:#666">Sin sector asignado</td><td style="text-align:right">${sinSect}</td></tr></tbody></table></div>
     </div>
+    ${des ? `<div class="avoid"><h3>Relevos</h3><table><thead><tr><th>Relevo</th><th>Desde</th><th>Efectivos</th><th>Bases</th><th>Regresaron</th><th>Días-persona</th></tr></thead><tbody>${tRel}</tbody></table></div>` : ''}
     ${movs.length ? `<div class="avoid"><h3>Móviles y dotaciones</h3><table><thead><tr><th>Móvil</th><th>Chofer</th><th>Dotación</th><th>Estado</th></tr></thead><tbody>${tMov}</tbody></table>${sinMov ? `<div style="font-size:10.5px;color:#555;margin-top:3px">${plural(sinMov, 'efectivo llegó', 'efectivos llegaron')} sin móvil o por sus propios medios.</div>` : ''}</div>` : ''}
     ${nrep ? `<div class="cols avoid"><div><h3>Reportes de campo</h3><table><thead><tr><th>Tipo</th><th>Cant.</th></tr></thead><tbody>${tRep}</tbody></table></div>
       <div><h3>Pacientes por triage</h3><table><thead><tr><th>Triage</th><th>Pac.</th></tr></thead><tbody>${tTri || '<tr><td colspan="2">Sin pacientes</td></tr>'}</tbody></table></div></div>` : ''}
@@ -148,9 +163,46 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, bitacora, dotaciones }, 
     <div class="firmas"><div>${esc(st.user.nombre || '')}<br>${esc(rolNombre(st.user.rol))}</div><div>Recibido por<br>${esc(op.nom || op.dest)}</div></div>
     ${pie()}</div>
     ${op.anexo && regs.length ? `<div class="salto">${banda('Anexo · Listado del personal', `${esc(ev.nombre)}`, `${plural(R.total, 'efectivo')} · ${fechaHora(ev.inicio)}`)}
-      <table style="margin-top:10px"><thead><tr><th>N°</th><th>Hora</th><th>Apellido y nombre</th><th>DNI</th><th>Base</th><th>Guardia</th><th>Móvil</th><th>Sector / tarea</th></tr></thead>
-      <tbody>${primeros.map((r, i) => `<tr><td>${i + 1}</td><td>${hora(r.hora)}</td><td>${esc(r.nombre)}${r.chofer ? ' (chofer)' : ''}</td><td>${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td><td>${esc(baseNombre(r.baseId))}</td><td>${esc(guardiaDe(r.id))}</td><td>${esc((r.movilNombre || '').replace(/^Móvil\s*/i, ''))}</td><td>${esc([asig[r.id]?.sector, asig[r.id]?.tarea].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>${pie()}</div>` : ''}
+      ${des ? `<table style="margin-top:10px"><thead><tr><th>N°</th><th>Apellido y nombre</th><th>DNI</th><th>Base</th><th>Relevo</th><th>Salida</th><th>Regreso</th><th>Días</th></tr></thead>
+      <tbody>${primeros.slice().sort((a, b) => relevoDe(a, ev) - relevoDe(b, ev) || a.nombre.localeCompare(b.nombre)).map((r, i) => { const pe = periodosDe(r, est); return `<tr><td>${i + 1}</td><td>${esc(r.nombre)}${r.id === ev.responsable?.pid ? ' (a cargo)' : ''}</td><td>${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td><td>${esc(baseNombre(r.baseId))}</td><td>${relevoDe(r, ev)}</td><td>${pe.map(x => fmtDia(x.salida)).join(' / ')}</td><td>${pe.map(x => x.regreso ? fmtDia(x.regreso) : 'sigue').join(' / ')}</td><td style="text-align:right"><b>${diasDe(r, est, hasta)}</b></td></tr>`; }).join('')}</tbody></table>${pie()}</div>` : `<table style="margin-top:10px"><thead><tr><th>N°</th><th>Hora</th><th>Apellido y nombre</th><th>DNI</th><th>Base</th><th>Guardia</th><th>Móvil</th><th>Sector / tarea</th></tr></thead>
+      <tbody>${primeros.map((r, i) => `<tr><td>${i + 1}</td><td>${hora(r.hora)}</td><td>${esc(r.nombre)}${r.chofer ? ' (chofer)' : ''}</td><td>${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td><td>${esc(baseNombre(r.baseId))}</td><td>${esc(guardiaDe(r.id))}</td><td>${esc((r.movilNombre || '').replace(/^Móvil\s*/i, ''))}</td><td>${esc([asig[r.id]?.sector, asig[r.id]?.tarea].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>${pie()}</div>`}` : ''}
   </div>`;
+}
+
+/* =========================================================
+   PARTE DIARIO DE UN DESPLIEGUE
+   ========================================================= */
+export function modalParteDiario(c, ev, datos) {
+  const hoy = isoDia(new Date()); const fin = ev.cierre ? isoDia(ev.cierre) : hoy;
+  const m = modal(`<h2>Parte diario</h2><div class="small muted mt8">Quiénes estaban en el lugar ese día, altas y regresos, novedades de la bitácora y reportes.</div>
+    <label class="field"><span class="label">Día</span><input class="input" type="date" id="pdia" value="${fin}" min="${ev.salida}" max="${fin}"></label>
+    <label class="field"><span class="label">Novedades del responsable <span class="muted2">(opcional)</span></span><textarea class="input" id="pobs" rows="3" maxlength="1500" placeholder="Ej: Se trabajó en el flanco derecho. Sin heridos."></textarea></label>
+    <button class="btn red big block mt16" id="pgen">Generar parte</button>`);
+  $('#pgen', m.el).onclick = () => { const d = $('#pdia', m.el).value; if (!d) return; const obs = $('#pobs', m.el).value.trim(); m.close(); imprimir(htmlParteDiario(c, ev, datos, d, obs)); };
+}
+function htmlParteDiario(c, ev, { regs, reps, est = {}, bitacora = [] }, dia, obs) {
+  const { st, baseNombre } = c;
+  const estaba = r => periodosDe(r, est).some(p => p.salida && p.salida <= dia && (!p.regreso || p.regreso >= dia));
+  const pres = regs.filter(estaba).sort((a, b) => a.baseId.localeCompare(b.baseId) || a.nombre.localeCompare(b.nombre));
+  const altas = regs.filter(r => periodosDe(r, est).some(p => p.salida === dia));
+  const bajas = regs.filter(r => periodosDe(r, est).some(p => p.regreso === dia));
+  const delDia = x => x.hora && isoDia(x.hora) === dia;
+  const nov = bitacora.filter(b => delDia(b) && b.tipo !== 'llegada');
+  const rps = reps.filter(delDia);
+  const porBase = {}; pres.forEach(r => porBase[r.baseId] = (porBase[r.baseId] || 0) + 1);
+  const nDia = diasEntre(ev.salida, dia);
+  const lista = (l) => l.length ? l.map(r => `${esc(r.nombre)} (${esc(baseNombre(r.baseId))})`).join(', ') : '—';
+  return `<div class="inf">
+    ${banda('Despliegue ETAC · Parte diario', `Día ${nDia} · ${fechaLarga(new Date(dia + 'T12:00'))}`, `${esc(ev.tipo)} · ${esc(ev.nombre)} · A cargo: ${esc(ev.responsable?.nombre || '—')}`)}
+    <div class="kpis">${[[pres.length, 'En el lugar'], [Object.keys(porBase).length, 'Bases'], [altas.length, 'Salieron de base'], [bajas.length, 'Regresaron'], [rps.length, 'Reportes'], [rps.filter(r => r.tipo === 'atencion').reduce((t, r) => t + (Number(r.pacientes) || 1), 0), 'Pacientes'], [rps.filter(r => r.tipo === 'urgente').length, 'Urgencias'], [nov.length, 'Novedades']].map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
+    <h3>Novedades del día</h3><div class="obs">${obs ? esc(obs) : '<span style="color:#888">Sin novedades escritas por el responsable.</span>'}</div>
+    ${nov.length ? `<table style="margin-top:8px"><thead><tr><th style="width:56px">Hora</th><th>Bitácora</th></tr></thead><tbody>${nov.map(b => `<tr><td>${hora(b.hora)}</td><td>${esc(b.texto)}${b.por ? ` <span style="color:#666">· ${esc(b.por)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+    <h3>Movimientos de personal</h3><p><b>Salieron de su base:</b> ${lista(altas)}</p><p><b>Regresaron:</b> ${lista(bajas)}</p>
+    ${rps.length ? `<h3>Reportes de campo</h3><table><thead><tr><th>Hora</th><th>Tipo</th><th>Efectivo</th><th>Detalle</th></tr></thead><tbody>${rps.map(r => `<tr><td>${hora(r.hora)}</td><td>${esc(tipoRep(r.tipo).t)}${triageDe(r.triage) ? ' · ' + triageDe(r.triage).t : ''}</td><td>${esc(r.autorNombre)}</td><td>${esc(r.texto)}</td></tr>`).join('')}</tbody></table>` : ''}
+    <h3>Personal en el lugar (${pres.length})</h3>
+    <table><thead><tr><th>N°</th><th>Apellido y nombre</th><th>Base</th><th>Relevo</th><th>Salió</th><th>Día n°</th></tr></thead><tbody>${pres.map((r, i) => { const p = periodosDe(r, est).find(x => x.salida <= dia && (!x.regreso || x.regreso >= dia)); return `<tr><td>${i + 1}</td><td>${esc(r.nombre)}${r.id === ev.responsable?.pid ? ' (a cargo)' : ''}</td><td>${esc(baseNombre(r.baseId))}</td><td>${relevoDe(r, ev)}</td><td>${fmtDia(p.salida)}</td><td>${diasEntre(p.salida, dia)}</td></tr>`; }).join('')}</tbody></table>
+    <div class="avoid"><div class="firmas" style="margin-top:34px"><div>${esc(ev.responsable?.nombre || '')}<br>Responsable a cargo</div><div>Dirección ETAC</div></div>
+    ${pie()}</div></div>`;
 }
 
 /* =========================================================

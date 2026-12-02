@@ -11,16 +11,14 @@
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
 
 ## Avance
-**94 %** · **Fase 6 — Carga de datos y puesta en uso.**
+**95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Móviles por base: se cargan a mano o con planilla, con tipo y estado.
-- Al registrarse, el efectivo elige el móvil y quién maneja, y registra a toda su dotación junta.
-- Bitácora del evento que se contrae con un botón, con notas de la Mesa y filtros.
-- Capacitaciones con lista de asistencia y constancias individuales, también desde el celular.
-- Informe ejecutivo del operativo, listo para imprimir o guardar en PDF.
-- Estadísticas generales, por base y por efectivo, con ficha de cada efectivo.
-- Guía para jefes, instructivo y video de presentación actualizados con lo nuevo.
+- Nuevo tipo de evento: Despliegue, en representación de ETAC, sin base propia.
+- Responsable a cargo designado por la Dirección, que puede manejarlo desde su celular.
+- Días por efectivo, desde que sale de su base hasta que regresa.
+- Recambio de personal sin cerrar el despliegue, con relevos numerados.
+- Parte diario e informe ejecutivo del despliegue; estadísticas con días de despliegue.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.
@@ -38,6 +36,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Capacitaciones con asistencia y constancias.
 - [x] Informe ejecutivo por evento.
 - [x] Estadísticas por base y por efectivo.
+- [x] Despliegues con recambio, días y parte diario.
 - [ ] Publicar las reglas nuevas de Firebase.
 - [ ] Cargar los móviles de Punilla y de las otras bases.
 - [x] Actualizar la guía para jefes, el instructivo y el video con lo nuevo.

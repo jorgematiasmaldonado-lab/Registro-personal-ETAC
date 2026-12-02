@@ -15,6 +15,8 @@ service cloud.firestore {
     // Jefe / Sub Jefe de Base y Jefe de Guardia: sólo su base
     function miBase(b)   { return isGlobal() || (isStaff() && perfil().baseId == b); }
     function evento(eid) { return get(/databases/$(database)/documents/eventos/$(eid)).data; }
+    // Despliegues: el usuario designado como responsable maneja el evento (no puede cambiar quién es el responsable)
+    function esResponsable(d) { return isStaff() && d.get('responsableUid', '') == request.auth.uid; }
 
     match /usuarios/{uid} {
       allow read: if signed() && (request.auth.uid == uid || isStaff());
@@ -63,8 +65,18 @@ service cloud.firestore {
     match /eventos/{eid} {
       allow read: if signed();
       allow create: if miBase(request.resource.data.baseId) && request.resource.data.estado == 'abierto';
-      allow update: if miBase(resource.data.baseId);
+      allow update: if miBase(resource.data.baseId)
+        || (esResponsable(resource.data)
+            && request.resource.data.get('responsableUid', '') == resource.data.get('responsableUid', '')
+            && request.resource.data.get('responsable', null) == resource.data.get('responsable', null)
+            && request.resource.data.baseId == resource.data.baseId);
       allow delete: if isAdmin();
+
+      // Despliegues: salida y regreso de cada efectivo (días)
+      match /estadia/{pid} {
+        allow read: if signed();
+        allow write: if isStaff() && (miBase(evento(eid).baseId) || evento(eid).get('responsableUid', '') == request.auth.uid);
+      }
 
       // Registros: el ID es el del efectivo => imposible duplicar. Nadie puede modificarlos.
       match /registros/{pid} {

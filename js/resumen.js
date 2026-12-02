@@ -1,11 +1,15 @@
 // Resumen de un evento: se guarda al cerrarlo y alimenta las estadísticas
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
+import { diasDe, relevoDe, isoDia, diasEntre } from './util.js';
 
 const r1 = x => Math.round(x * 10) / 10;
 
 // guardiaDe(pid) devuelve la guardia del padrón ('' si no tiene)
-export function resumenEvento(ev, regs, reps = [], asig = {}, guardiaDe = () => '') {
-  const cap = ev.categoria === 'capacitacion';
+// estadia: sólo despliegues, {pid: {periodos:[{salida, regreso}]}}
+// personas[pid] = [baseId, horas, guardia] y en despliegues además [.., días, relevo]
+export function resumenEvento(ev, regs, reps = [], asig = {}, guardiaDe = () => '', estadia = {}) {
+  const cap = ev.categoria === 'capacitacion', desp = ev.categoria === 'despliegue';
+  let diasPersona = 0; const relevos = {};
   const fin = (ev.cierre || new Date()).getTime();
   const durEv = Math.max(0, (fin - ev.inicio.getTime()) / 3600000);
   const personas = {}, porBase = {}, porGuardia = {}, moviles = {};
@@ -13,10 +17,11 @@ export function resumenEvento(ev, regs, reps = [], asig = {}, guardiaDe = () => 
   for (const r of regs) {
     const h = cap ? (Number(ev.horas) || r1(durEv)) : Math.max(0, (fin - (r.hora?.getTime?.() || fin)) / 3600000);
     const g = guardiaDe(r.id) || '';
-    personas[r.id] = [r.baseId || '', r1(h), g];
+    personas[r.id] = [r.baseId || '', desp ? 0 : r1(h), g];
+    if (desp) { const d = diasDe(r, estadia, ev.cierre || new Date()); const rv = relevoDe(r, ev); personas[r.id].push(d, rv); diasPersona += d; relevos[rv] = (relevos[rv] || 0) + 1; }
     porBase[r.baseId] = (porBase[r.baseId] || 0) + 1;
     if (g) porGuardia[g] = (porGuardia[g] || 0) + 1;
-    horasPersona += h;
+    if (!desp) horasPersona += h;
     if (r.movilId) { const m = moviles[r.movilId] || (moviles[r.movilId] = [r.movilNombre || r.movilId, 0]); m[1]++; }
   }
   const reportes = { atencion: 0, novedad: 0, recursos: 0, urgente: 0 }, triage = {};
@@ -28,7 +33,8 @@ export function resumenEvento(ev, regs, reps = [], asig = {}, guardiaDe = () => 
   const sectores = {};
   Object.values(asig).forEach(a => { if (a?.sector) sectores[a.sector] = (sectores[a.sector] || 0) + 1; });
   return {
-    v: 1, categoria: cap ? 'capacitacion' : 'operativo', total: regs.length, duracionHoras: r1(durEv),
+    v: 1, categoria: ev.categoria || 'operativo', total: regs.length, duracionHoras: r1(durEv),
+    ...(desp ? { diasPersona, relevos, duracionDias: diasEntre(ev.salida || isoDia(ev.inicio), isoDia(ev.cierre || new Date())) } : {}),
     horasPersona: r1(horasPersona), porBase, porGuardia, personas, moviles, reportes, triage, pacientes, sectores,
     calculado: new Date().toISOString(),
   };

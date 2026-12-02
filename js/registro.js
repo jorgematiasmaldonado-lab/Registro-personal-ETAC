@@ -1,7 +1,7 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable } from './util.js';
+import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
 
 import { imprimirConstancias } from './informes.js';
 
@@ -40,12 +40,12 @@ const abierto = () => st.ev?.estado === 'abierto';
 
 function evBanner() {
   const e = st.ev; const ab = abierto();
-  const cap = esCap();
-  return `<div class="evbanner ${ab ? '' : 'cerrado'}" style="${cap ? 'background:linear-gradient(150deg,#13285a,#0f1d3d);border-color:#1e3a8a' : ''}">
-    <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : ab ? '#ff6b62' : 'var(--m)'}">${cap ? ic.users(16) : ic.fire(16)} ${esc(e.tipo.toUpperCase())}
+  const cap = esCap(), des = e.categoria === 'despliegue';
+  return `<div class="evbanner ${ab ? '' : 'cerrado'}" style="${cap ? 'background:linear-gradient(150deg,#13285a,#0f1d3d);border-color:#1e3a8a' : des ? 'background:linear-gradient(150deg,#3a2806,#1c1405);border-color:#854d0e' : ''}">
+    <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff6b62' : 'var(--m)'}">${cap ? ic.users(16) : ic.fire(16)} ${des ? 'DESPLIEGUE · ' : ''}${esc(e.tipo.toUpperCase())}
       <span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'ABIERTO' : 'CERRADO'}</span></div>
     <div class="bb" style="font-size:19px;margin-top:6px">${esc(e.nombre)}</div>
-    <div class="small" style="color:${cap ? '#bcd0ff' : '#c9a9a6'};margin-top:4px">${cap ? `Instructor/a: ${esc(e.instructor || '—')} · ${esc(e.lugar || 'Base ' + e.baseNombre)}` : `Convocado por Base ${esc(e.baseNombre)}`} · ${hora(e.inicio)} hs</div>
+    <div class="small" style="color:${cap ? '#bcd0ff' : '#c9a9a6'};margin-top:4px">${cap ? `Instructor/a: ${esc(e.instructor || '—')} · ${esc(e.lugar || 'Base ' + e.baseNombre)} · ${hora(e.inicio)} hs` : des ? `En representación de ETAC · A cargo: ${esc(e.responsable?.nombre || '—')}${ab && e.salida ? ` · día ${diasEntre(e.salida, isoDia(new Date()))}` : ''}${(e.relevo || 1) > 1 ? ` · relevo ${e.relevo}` : ''}` : `Convocado por Base ${esc(e.baseNombre)} · ${hora(e.inicio)} hs`}</div>
   </div>`;
 }
 const bannerRed = () => navigator.onLine ? '' : `<div class="demo-banner" style="background:#3b2a05">${ic.wifi()} Sin conexión · lo que envíes queda guardado y sale solo al volver la señal</div>`;
