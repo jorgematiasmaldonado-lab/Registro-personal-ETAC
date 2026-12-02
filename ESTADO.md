@@ -20,6 +20,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Capacitaciones con lista de asistencia y constancias individuales, también desde el celular.
 - Informe ejecutivo del operativo, listo para imprimir o guardar en PDF.
 - Estadísticas generales, por base y por efectivo, con ficha de cada efectivo.
+- Guía para jefes, instructivo y video de presentación actualizados con lo nuevo.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.
@@ -39,7 +40,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Estadísticas por base y por efectivo.
 - [ ] Publicar las reglas nuevas de Firebase.
 - [ ] Cargar los móviles de Punilla y de las otras bases.
-- [ ] Actualizar la guía para jefes y el instructivo con lo nuevo.
+- [x] Actualizar la guía para jefes, el instructivo y el video con lo nuevo.
 
 ## Problemas conocidos
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
