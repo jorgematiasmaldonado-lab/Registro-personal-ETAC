@@ -51,7 +51,15 @@ service cloud.firestore {
       allow delete: if isGlobal() || (isStaff() && get(/databases/$(database)/documents/padron/$(pid)).data.baseId == perfil().baseId);
     }
 
-    // Eventos / operativos
+    // Móviles de cada base (el efectivo los ve para elegir en qué vino)
+    match /moviles/{mid} {
+      allow read: if signed();
+      allow create: if miBase(request.resource.data.baseId);
+      allow update: if miBase(resource.data.baseId) && miBase(request.resource.data.baseId);
+      allow delete: if miBase(resource.data.baseId);
+    }
+
+    // Eventos / operativos / capacitaciones
     match /eventos/{eid} {
       allow read: if signed();
       allow create: if miBase(request.resource.data.baseId) && request.resource.data.estado == 'abierto';
@@ -64,7 +72,7 @@ service cloud.firestore {
         allow create: if signed()
           && evento(eid).estado == 'abierto'
           && exists(/databases/$(database)/documents/padron/$(pid))
-          && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre'])
+          && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre', 'movilId', 'movilNombre', 'chofer'])
           && request.resource.data.hora == request.time;
         allow update: if false;
         allow delete: if isStaff();
@@ -78,6 +86,19 @@ service cloud.firestore {
           && request.resource.data.sector is string && request.resource.data.sector.size() <= 120
           && request.resource.data.tarea is string && request.resource.data.tarea.size() <= 120;
         allow delete: if isStaff();
+      }
+
+      // Estado de cada móvil dentro del evento (operativo, fuera de servicio, volvió a base)
+      match /movilEstado/{mid} {
+        allow read: if signed();
+        allow write: if isStaff();
+      }
+
+      // Bitácora: notas y novedades anotadas por la Mesa
+      match /bitacora/{bid} {
+        allow read, create: if isStaff();
+        allow update: if false;
+        allow delete: if isAdmin();
       }
 
       // Reportes de campo: sólo de efectivos registrados en el evento

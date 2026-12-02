@@ -58,6 +58,24 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Móviles y dotaciones
+- En **Padrón y móviles → Móviles** cada base carga sus móviles: número, tipo (Simple, Kit…), estado (en servicio / fuera de servicio) y patente opcional. Se cargan a mano o con una planilla Excel/CSV (columnas Móvil, Tipo, Estado, Patente, Base).
+- Al registrarse, el efectivo marca a su dotación y después elige **en qué móvil vinieron** y **quién maneja**. Los móviles fuera de servicio aparecen pero no se pueden elegir. También existe “vehículo particular / por mis medios”.
+- En el panel, la tarjeta **Móviles y dotaciones** muestra cada móvil con su chofer y cuántos vinieron. Tocando un móvil se cambia su estado en el operativo (operativo, fuera de servicio, volvió a base) o se **asigna un sector a toda la dotación**.
+
+## Bitácora
+Debajo del panel hay una bitácora con la cronología del evento: apertura, llegadas, reportes, respuestas, asignaciones, cambios de estado de móviles y notas escritas por la Mesa. Se **contrae** con un botón (muestra sólo las 3 últimas) y se puede filtrar. Sale en el Excel y en el informe ejecutivo.
+
+## Capacitaciones
+Al abrir un evento se elige **Operativo** o **Capacitación** (tema, instructor, lugar y horas). Los asistentes se registran con el mismo QR, sin móvil ni reportes. La Mesa imprime la **lista de asistencia** (con columna de firma) y las **constancias individuales** (una hoja por efectivo, con DNI completo). Al cerrar la capacitación, cada efectivo puede descargar su constancia desde el celular.
+
+## Informe ejecutivo
+Cada operativo tiene un botón **Informe ejecutivo**: documento A4 en azul con los logos, dirigido al Director, Sub Director, un Jefe de Cuartel de Bomberos o a quien corresponda. Trae resumen redactado, indicadores, personal por base y guardia, móviles y dotaciones, sectores, reportes destacados, cronología, observaciones, firmas y anexo opcional con el listado del personal. Se imprime o se guarda como PDF.
+
+## Estadísticas
+Sección **Estadísticas** con filtros de período, base y tipo: **General** (eventos por mes, por tipo, por guardia), **Por base** (participación sobre el padrón, horas) y **Por efectivo** (operativos, capacitaciones y horas de cada uno). Director, Sub Director y Administrador ven todas las bases; los jefes sólo la suya. Se exporta a Excel o a un informe imprimible. Tocando un efectivo se abre su **ficha** con el historial y sus constancias.
+Las horas salen del resumen que se guarda al cerrar cada evento (en operativos: desde la llegada de cada efectivo hasta el cierre; en capacitaciones: la duración indicada).
+
 ## Puesta en marcha real (Firebase)
 
 1. **Crear proyecto** en https://console.firebase.google.com (ej: `etac-operativos`).
@@ -92,8 +110,12 @@ previstos/{id}             nombre, rol, baseId, guardia          (lista de traba
 padron/{pid}               nombre, nombreBusq, baseId, guardia, cargo, dniFin, activo
 padronDni/{pid}            dni                                   (sólo usuarios)
 publico/padron             lista {pid: [nombre, baseId, dniFin, guardia]}
-eventos/{codigo}           tipo, nombre, baseId, baseNombre, creadoPor, whatsapp, estado, inicio, cierre
-  registros/{pid}          nombre, baseId, baseNombre, hora, porId, porNombre
+moviles/{id}               nombre, baseId, tipo, patente, estado
+eventos/{codigo}           categoria (operativo|capacitacion), tipo, nombre, baseId, baseNombre, creadoPor,
+                           whatsapp, instructor, lugar, horas, estado, inicio, cierre, resumen
+  registros/{pid}          nombre, baseId, baseNombre, hora, porId, porNombre, movilId, movilNombre, chofer
+  movilEstado/{movilId}    estado, por, hora
+  bitacora/{id}            tipo, texto, por, hora
   asignaciones/{pid}       sector, tarea, det, por, hora
   reportes/{id}            uid, autorId, autorNombre, autorBaseId, tipo, triage, pacientes,
                            texto, lugar, geo, hora, estado, respuesta, respPor, respHora
@@ -107,6 +129,8 @@ js/config.js        ← completar con Firebase
 js/db.firebase.js   datos en Firebase      js/db.demo.js   datos ficticios (demo)
 js/panel.js         Mesa de Comando        js/registro.js  celular del efectivo
 js/qr.js            QR (MIT, K. Arase)     js/util.js      utilidades
+js/resumen.js       resumen al cerrar      js/informes.js  informe ejecutivo, asistencia, constancias
+js/estadisticas.js  estadísticas y ficha del efectivo
 js/vendor/leaflet.esm.js  mapas (Leaflet 1.9.4, BSD-2)  css/leaflet.css
 ```
 Librerías externas: Firebase 10 y SheetJS (sólo Excel; sin conexión exporta CSV).

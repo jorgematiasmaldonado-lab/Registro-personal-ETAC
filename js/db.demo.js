@@ -3,7 +3,7 @@
 import { norm, personaId, soloDigitos, BASES_ETAC, GUARDIAS, isoDia, diaTurno } from './util.js';
 
 export const demo = true;
-const KEY = 'etac_demo_v4', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
+const KEY = 'etac_demo_v5', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
 let S = null;
 const subs = new Set();
 
@@ -15,7 +15,7 @@ const pick = a => a[Math.floor(rnd() * a.length)];
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 async function sembrar() {
-  const s = { config: {}, bases: [], usuarios: [], previstos: [], padron: {}, padronDni: {}, eventos: {}, registros: {}, reportes: {} };
+  const s = { config: {}, moviles: {}, movilEstado: {}, bitacora: {}, bases: [], usuarios: [], previstos: [], padron: {}, padronDni: {}, eventos: {}, registros: {}, reportes: {} };
   BASES_ETAC.forEach((n, i) => s.bases.push({ id: 'b' + (i + 1), nombre: n }));
   const u = (id, email, nombre, rol, baseId = null, guardia = null) => s.usuarios.push({ id, email, pass: 'demo', nombre, rol, baseId, guardia, activo: true });
   u('u0', 'admin@demo.com', 'Administrador del sistema', 'admin');
@@ -38,6 +38,9 @@ async function sembrar() {
   s.padron[idj] = { nombre: 'PÉREZ JUAN CARLOS', nombreBusq: norm('PÉREZ JUAN CARLOS'), baseId: 'b1', guardia: 'A', cargo: 'OPERATIVO', dniFin: '456', activo: true };
   s.padronDni[idj] = '30418456';
   const ahora = Date.now();
+  // móviles ficticios: 3 a 5 por base
+  s.bases.forEach((b, bi) => { for (let k = 0; k < 3 + (bi % 3); k++) { const id = 'm' + bi + k; s.moviles[id] = { nombre: 'Móvil ' + (100 * (bi + 1) + 10 + k), baseId: b.id, tipo: k % 2 ? 'Kit' : 'Simple', patente: '', estado: k === 2 ? 'fuera_servicio' : 'en_servicio' }; } });
+  const movilesDe = bid => Object.entries(s.moviles).filter(([, m]) => m.baseId === bid && m.estado === 'en_servicio');
   s.eventos['LC7K2Q'] = { tipo: 'Incendio', nombre: 'Incendio forestal Los Cocos – Cerro Uritorco', baseId: 'b2', baseNombre: 'Capilla del Monte', creadoPor: 'Jefe Base Capilla (demo)', whatsapp: '3541000000', estado: 'abierto', inicio: new Date(ahora - 95 * 60000).toISOString(), cierre: null };
   s.eventos['BQ9M4T'] = { tipo: 'Búsqueda', nombre: 'Búsqueda de persona – Los Gigantes', baseId: 'b1', baseNombre: 'Punilla', creadoPor: 'Director ETAC (demo)', estado: 'cerrado', inicio: new Date(ahora - 3 * 86400000).toISOString(), cierre: new Date(ahora - 3 * 86400000 + 7 * 3600000).toISOString() };
   const ids = Object.keys(s.padron).filter(i => i !== idj);
@@ -45,8 +48,22 @@ async function sembrar() {
     s.registros[eid] = {};
     ids.slice().sort(() => rnd() - .5).slice(0, n).forEach((pid, i) => {
       const p = s.padron[pid]; const solo = rnd() < .55;
-      s.registros[eid][pid] = { nombre: p.nombre, baseId: p.baseId, baseNombre: s.bases.find(b => b.id === p.baseId).nombre, hora: new Date(t0 + i * 2.3 * 60000).toISOString(), porId: solo ? pid : null, porNombre: solo ? p.nombre : 'Compañero' };
+      const ms = movilesDe(p.baseId); const m = ms.length && rnd() < .8 ? ms[Math.floor(rnd() * ms.length)] : null;
+      s.registros[eid][pid] = { nombre: p.nombre, baseId: p.baseId, baseNombre: s.bases.find(b => b.id === p.baseId).nombre, hora: new Date(t0 + i * 2.3 * 60000).toISOString(), porId: solo ? pid : null, porNombre: solo ? p.nombre : 'Compañero', movilId: m ? m[0] : '', movilNombre: m ? m[1].nombre : '', chofer: false };
     });
+    // un chofer por móvil
+    const vistos = new Set(); Object.values(s.registros[eid]).forEach(r => { if (r.movilId && !vistos.has(r.movilId)) { vistos.add(r.movilId); r.chofer = true; } });
+  }
+  // historial ficticio para estadísticas: operativos y capacitaciones de los últimos meses
+  const TIP = ['Incendio', 'Búsqueda', 'Rescate', 'Accidente', 'Incendio', 'Evento masivo', 'Incendio'];
+  for (let k = 0; k < 14; k++) {
+    const eid = 'H' + String(k).padStart(5, '0'); const bi = k % 8; const ini = ahora - (8 + k * 9) * 86400000 - k * 3600000;
+    const cap = k % 5 === 4; const dur = cap ? 3 : 4 + (k % 5) * 2;
+    s.eventos[eid] = cap ? { categoria: 'capacitacion', tipo: 'Capacitación', nombre: ['RCP y primeros auxilios', 'Manejo de herramientas forestales', 'Triage START'][k % 3], instructor: 'Instructor (demo)', lugar: 'Base ' + s.bases[bi].nombre, horas: 3, baseId: s.bases[bi].id, baseNombre: s.bases[bi].nombre, creadoPor: 'demo', estado: 'cerrado', inicio: new Date(ini).toISOString(), cierre: new Date(ini + dur * 3600000).toISOString() }
+      : { categoria: 'operativo', tipo: TIP[k % 7], nombre: TIP[k % 7] + ' · ' + ['Los Cocos', 'Tanti', 'La Cumbre', 'Cosquín', 'Mina Clavero', 'Villa Gral. Belgrano', 'Río Ceballos'][k % 7], baseId: s.bases[bi].id, baseNombre: s.bases[bi].nombre, creadoPor: 'demo', estado: 'cerrado', inicio: new Date(ini).toISOString(), cierre: new Date(ini + dur * 3600000).toISOString() };
+    s.registros[eid] = {}; s.reportes[eid] = {};
+    ids.slice().sort(() => rnd() - .5).slice(0, 10 + Math.floor(rnd() * 25)).forEach((pid, i) => { const p = s.padron[pid]; const ms = cap ? [] : movilesDe(p.baseId); const m = ms.length ? ms[i % ms.length] : null; s.registros[eid][pid] = { nombre: p.nombre, baseId: p.baseId, baseNombre: s.bases.find(b => b.id === p.baseId).nombre, hora: new Date(ini + i * 4 * 60000).toISOString(), porId: pid, porNombre: p.nombre, movilId: m ? m[0] : '', movilNombre: m ? m[1].nombre : '', chofer: false }; });
+    if (!cap) for (let j = 0; j < (k % 4); j++) { const rid = Object.keys(s.registros[eid])[j]; const pp = s.padron[rid]; s.reportes[eid]['r' + j] = { uid: 'otro', autorId: rid, autorNombre: pp.nombre, autorBaseId: pp.baseId, tipo: ['atencion', 'recursos', 'novedad'][j % 3], triage: j % 3 === 0 ? ['verde', 'amarillo', 'rojo'][k % 3] : '', pacientes: j % 3 === 0 ? 1 + (k % 2) : null, texto: 'Reporte de prueba', lugar: '', geo: null, hora: new Date(ini + 3600000).toISOString(), estado: 'resuelto', respuesta: '', respPor: '', respHora: null }; }
   }
   const regIds = Object.keys(s.registros.LC7K2Q);
   s.asignaciones = { LC7K2Q: {} };
@@ -162,23 +179,30 @@ export async function crearEvento(d) {
   await demora();
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const id = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
-  S.eventos[id] = { tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', estado: 'abierto', inicio: new Date().toISOString(), cierre: null };
+  S.eventos[id] = { categoria: d.categoria || 'operativo', tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', instructor: d.instructor || '', lugar: d.lugar || '', horas: d.horas || null, estado: 'abierto', inicio: new Date().toISOString(), cierre: null };
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
 export async function setWhatsappEvento(id, whatsapp) { S.eventos[id].whatsapp = whatsapp; cambio(); }
-export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; cambio(); }
-export async function setEstadoEvento(id, estado) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }); cambio(); }
+export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; cambio(); }
+export async function setEstadoEvento(id, estado, resumen) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }, resumen ? { resumen } : {}); cambio(); }
+export async function setResumenEvento(id, resumen) { S.eventos[id].resumen = resumen; cambio(); }
+export async function editarEvento(id, data) { Object.assign(S.eventos[id], data); cambio(); }
+export async function leerEventoCompleto(eid) {
+  await demora(50);
+  const conH = ([id, x]) => ({ id, ...x, hora: fecha(x.hora), respHora: fecha(x.respHora) });
+  return { regs: Object.entries(S.registros[eid] || {}).map(conH), reps: Object.entries(S.reportes[eid] || {}).map(conH), asig: { ...((S.asignaciones || {})[eid] || {}) }, movEst: { ...((S.movilEstado || {})[eid] || {}) } };
+}
 
 /* ---------- registros ---------- */
 export const watchRegistros = (eid, cb) => sub(() => cb(Object.entries(S.registros[eid] || {}).map(([id, r]) => ({ id, ...r, hora: fecha(r.hora) }))));
-export async function registrar(eid, personas, por) {
+export async function registrar(eid, personas, por, extra = {}) {
   await demora(500);
   const ev = S.eventos[eid];
   S.registros[eid] = S.registros[eid] || {};
   const out = personas.map(p => {
     if (!ev || ev.estado !== 'abierto') return { id: p.id, ok: false, error: 'Evento cerrado' };
     if (S.registros[eid][p.id]) return { id: p.id, ok: false, duplicado: true };
-    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null };
+    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null, movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id };
     return { id: p.id, ok: true };
   });
   cambio(); return out;
@@ -230,3 +254,15 @@ export async function simularReporte(eid) {
   (S.reportes[eid] = S.reportes[eid] || {})['r' + uid()] = { uid: 'otro', autorId: pid, autorNombre: p.nombre, autorBaseId: p.baseId, tipo: ej[0], triage: ej[1], pacientes: ej[2], texto: ej[3], lugar: ej[4], geo: { lat: -30.85 - Math.random() * .015, lng: -64.52 - Math.random() * .015, acc: 30 }, hora: new Date().toISOString(), estado: 'nuevo', respuesta: '', respPor: '', respHora: null };
   cambio();
 }
+
+/* ---------- móviles ---------- */
+export const watchMoviles = cb => sub(() => cb(Object.entries(S.moviles || {}).map(([id, m]) => ({ id, ...m }))));
+export async function saveMovil(m) { S.moviles = S.moviles || {}; const id = m.id || 'm' + uid(); S.moviles[id] = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' }; cambio(); return id; }
+export async function deleteMovil(id) { delete S.moviles[id]; cambio(); }
+export async function importarMoviles(l) { S.moviles = S.moviles || {}; l.forEach(m => { S.moviles[m.id || 'm' + uid()] = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' }; }); cambio(); }
+export const watchMovilEstado = (eid, cb) => sub(() => cb({ ...((S.movilEstado || {})[eid] || {}) }));
+export async function setMovilEstado(eid, mid, estado, por) { S.movilEstado = S.movilEstado || {}; (S.movilEstado[eid] = S.movilEstado[eid] || {})[mid] = { estado, por: por || '', hora: new Date().toISOString() }; cambio(); }
+/* ---------- bitácora ---------- */
+export const watchBitacora = (eid, cb) => sub(() => cb(Object.entries((S.bitacora || {})[eid] || {}).map(([id, b]) => ({ id, ...b, hora: fecha(b.hora) }))));
+export async function addBitacora(eid, e) { S.bitacora = S.bitacora || {}; (S.bitacora[eid] = S.bitacora[eid] || {})['b' + uid()] = { tipo: e.tipo, texto: String(e.texto || '').slice(0, 500), por: e.por || '', hora: new Date().toISOString() }; cambio(); return 'ok'; }
+export async function borrarBitacora(eid, id) { delete S.bitacora[eid][id]; cambio(); }

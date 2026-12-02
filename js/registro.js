@@ -3,6 +3,8 @@
 import db from './db.js';
 import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable } from './util.js';
 
+import { imprimirConstancias } from './informes.js';
+
 registrarSW();
 // Evento: el del link, o el último usado (cuando se abre la app instalada)
 const ULT_KEY = 'etac_ultimo_evento';
@@ -16,7 +18,10 @@ const st = {
   ev: undefined, bases: [], padron: [], pmap: {}, regs: {}, reps: [], cargado: { ev: false, padron: false, regs: false, bases: false },
   paso: 'buscar', q: '', q2: '', yo: null, sel: new Set(), enviando: false, resultado: null, noSoyYo: false,
   rep: null, unMis: null, asig: {}, asigCargada: false,
+  moviles: [], movil: null, chofer: null, verOtrasBases: false,
 };
+const esCap = () => st.ev?.categoria === 'capacitacion';
+const SIN_MOVIL = '_sin';
 const miAsig = () => st.yo ? st.asig[st.yo.id] : null;
 function tarjetaAsignacion() {
   const a = miAsig();
@@ -35,11 +40,12 @@ const abierto = () => st.ev?.estado === 'abierto';
 
 function evBanner() {
   const e = st.ev; const ab = abierto();
-  return `<div class="evbanner ${ab ? '' : 'cerrado'}">
-    <div class="row xs bb" style="letter-spacing:.08em;color:${ab ? '#ff6b62' : 'var(--m)'}">${ic.fire(16)} ${esc(e.tipo.toUpperCase())}
+  const cap = esCap();
+  return `<div class="evbanner ${ab ? '' : 'cerrado'}" style="${cap ? 'background:linear-gradient(150deg,#13285a,#0f1d3d);border-color:#1e3a8a' : ''}">
+    <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : ab ? '#ff6b62' : 'var(--m)'}">${cap ? ic.users(16) : ic.fire(16)} ${esc(e.tipo.toUpperCase())}
       <span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'ABIERTO' : 'CERRADO'}</span></div>
     <div class="bb" style="font-size:19px;margin-top:6px">${esc(e.nombre)}</div>
-    <div class="small" style="color:#c9a9a6;margin-top:4px">Convocado por Base ${esc(e.baseNombre)} · ${hora(e.inicio)} hs</div>
+    <div class="small" style="color:${cap ? '#bcd0ff' : '#c9a9a6'};margin-top:4px">${cap ? `Instructor/a: ${esc(e.instructor || '—')} · ${esc(e.lugar || 'Base ' + e.baseNombre)}` : `Convocado por Base ${esc(e.baseNombre)}`} · ${hora(e.inicio)} hs</div>
   </div>`;
 }
 const bannerRed = () => navigator.onLine ? '' : `<div class="demo-banner" style="background:#3b2a05">${ic.wifi()} Sin conexión · lo que envíes queda guardado y sale solo al volver la señal</div>`;
@@ -121,12 +127,12 @@ function tarjetaYo(cambiar = true) {
   const yo = st.yo; const yaReg = !!st.regs[yo.id];
   return `<div class="card mt16" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-color:#14532d;background:rgba(22,163,74,.12)">
       ${avatar(yo.nombre, col(yo.baseId))}<div class="grow"><div class="bb ellipsis">${esc(yo.nombre)}</div>
-      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : subPersona(yo)}</div></div>
+      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : subPersona(yo)}</div>${yaReg && st.regs[yo.id].movilNombre ? `<div class="xs" style="color:#bfdbfe;margin-top:2px">🚒 ${esc(st.regs[yo.id].movilNombre)}${st.regs[yo.id].chofer ? ' · chofer' : ''}</div>` : ''}</div>
       ${cambiar ? `<button class="xs muted" data-cambiar style="text-decoration:underline">Cambiar</button>` : ''}</div>`;
 }
 function pasoGrupo() {
   return `${evBanner()}${tarjetaYo()}
-    <div class="bb mt24" style="font-size:19px">¿Viniste con compañeros?</div>
+    <div class="bb mt24" style="font-size:19px">¿Viniste con compañeros?</div>${esCap() ? '' : '<div class="xs muted" style="margin-top:2px">Marcá a toda la dotación de tu móvil. En el paso siguiente elegís el móvil y el chofer.</div>'}
     <div class="small muted" style="margin-top:4px">Marcalos y los registrás a todos juntos. Si no, tocá el botón de abajo.</div>
     <div class="search mt12">${ic.search(18)}<input id="q2" class="input" style="font-size:15px;padding-top:10px;padding-bottom:10px" autocomplete="off" placeholder="Buscar compañero (cualquier base)" value="${esc(st.q2)}"></div>
     <div id="comp" class="mt12"></div>
@@ -154,24 +160,65 @@ function actualizarBoton() {
   const b = $('#enviar'); if (!b) return;
   const n = totalARegistrar();
   b.disabled = st.enviando || n === 0 || !abierto();
-  b.innerHTML = st.enviando ? 'Registrando…' : !abierto() ? 'El evento está cerrado' : n === 0 ? 'Marcá a tus compañeros' : `${ic.users()} Registrar ${n} efectivo${n > 1 ? 's' : ''}`;
+  b.innerHTML = st.enviando ? 'Registrando…' : !abierto() ? 'El evento está cerrado' : n === 0 ? 'Marcá a tus compañeros' : esCap() ? `${ic.users()} Registrar ${n} asistente${n > 1 ? 's' : ''}` : `Siguiente: móvil y chofer (${n})`;
+}
+
+/* ---------- paso 2b: móvil y chofer (sólo operativos) ---------- */
+const grupoARegistrar = () => [st.yo.id, ...st.sel].filter(id => !st.regs[id]);
+function dotacionEnEvento(mid) { return Object.values(st.regs).filter(r => r.movilId === mid).length; }
+function botonMovil(m) {
+  const fuera = m.estado === 'fuera_servicio'; const on = st.movil?.id === m.id; const yaN = dotacionEnEvento(m.id);
+  return `<button class="item" data-movil="${m.id}" ${fuera ? 'disabled' : ''} style="${fuera ? 'opacity:.45' : ''}${on ? ';background:rgba(29,78,216,.25);outline:2px solid #3b82f6;outline-offset:-2px' : ''}">
+    <div class="check ${on ? 'on' : ''}" style="${on ? 'background:#2563eb;border-color:#2563eb' : ''}">${on ? ic.check('#fff', 15) : ''}</div>
+    <div class="grow"><div class="bb" style="font-size:17px">${esc(m.nombre)}</div><div class="xs muted">${esc(m.tipo || '')}${fuera ? ' · Fuera de servicio' : ''}${yaN ? ` · <span style="color:#86efac">ya llegaron ${yaN}</span>` : ''}</div></div>
+    ${m.baseId !== st.yo.baseId ? `<span class="xs muted">${esc(baseNombre(m.baseId))}</span>` : ''}</button>`;
+}
+function pasoMovil() {
+  const ids = grupoARegistrar();
+  const propios = st.moviles.filter(m => m.baseId === st.yo.baseId).sort((a, b) => (a.estado === 'fuera_servicio') - (b.estado === 'fuera_servicio') || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  const otros = st.moviles.filter(m => m.baseId !== st.yo.baseId && m.estado !== 'fuera_servicio').sort((a, b) => baseNombre(a.baseId).localeCompare(baseNombre(b.baseId)) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  const sinM = st.movil?.id === SIN_MOVIL;
+  const n = ids.length;
+  return `${evBanner()}<div class="bb mt24" style="font-size:21px">¿En qué móvil vinieron?</div>
+    <div class="small muted" style="margin-top:4px">${n === 1 ? 'Elegí tu móvil.' : `Se registra a los ${n} con el mismo móvil.`}</div>
+    <div class="card list mt12" style="overflow:hidden">${propios.map(botonMovil).join('') || `<div class="item small muted">No hay móviles cargados para Base ${esc(baseNombre(st.yo.baseId))}.</div>`}</div>
+    ${otros.length ? (st.verOtrasBases || (st.movil && st.movil.baseId && st.movil.baseId !== st.yo.baseId) ? `<div class="label mt16">Móviles de otras bases</div><div class="card list mt8" style="overflow:hidden">${otros.map(botonMovil).join('')}</div>` : `<button class="small muted mt12" data-otras style="text-decoration:underline">Vine en un móvil de otra base</button>`) : ''}
+    <div class="card list mt12" style="overflow:hidden"><button class="item" data-movil="${SIN_MOVIL}" style="${sinM ? 'background:rgba(255,255,255,.06);outline:2px solid #71717a;outline-offset:-2px' : ''}"><div class="check ${sinM ? 'on' : ''}">${sinM ? ic.check('#fff', 15) : ''}</div><div class="grow"><b>Vehículo particular / por mis medios</b><div class="xs muted">No vinieron en un móvil de ETAC</div></div></button></div>
+    ${st.movil && !sinM ? `<div class="bb mt24" style="font-size:19px">¿Quién maneja el ${esc(st.movil.nombre)}?</div>
+      <div class="card list mt12" style="overflow:hidden">${ids.map(id => { const p = st.pmap[id]; const on = st.chofer === id; return `<button class="item" data-chofer="${id}"><div class="check ${on ? 'on' : ''}" style="border-radius:50%;${on ? 'background:#2563eb;border-color:#2563eb' : ''}">${on ? ic.check('#fff', 14) : ''}</div><div class="grow b">${esc(p?.nombre || '')}${id === st.yo.id ? ' <span class="xs muted">(yo)</span>' : ''}</div></button>`; }).join('')}
+        <button class="item" data-chofer="_otro"><div class="check ${st.chofer === '_otro' ? 'on' : ''}" style="border-radius:50%">${st.chofer === '_otro' ? ic.check('#fff', 14) : ''}</div><div class="grow small muted">El chofer ya está registrado o no está en esta lista</div></button></div>` : ''}
+    <div class="stick"><button class="btn ghost block" data-volver-grupo style="margin-bottom:10px">${ic.back()} Volver</button><button class="btn red big block" id="enviar2" ${!st.movil || (!sinM && !st.chofer) || st.enviando ? 'disabled' : ''}>${st.enviando ? 'Registrando…' : !st.movil ? 'Elegí el móvil' : !sinM && !st.chofer ? 'Indicá quién maneja' : `${ic.users()} Registrar ${n} efectivo${n > 1 ? 's' : ''}`}</button></div>`;
+}
+function bindMovil() {
+  app.onclick = e => {
+    if (bindComunClick(e)) return;
+    if (e.target.closest('[data-otras]')) { st.verOtrasBases = true; render(); return; }
+    if (e.target.closest('[data-volver-grupo]')) { irA('grupo'); return; }
+    const mv = e.target.closest('[data-movil]'); if (mv && !mv.disabled) { const id = mv.dataset.movil; st.movil = id === SIN_MOVIL ? { id: SIN_MOVIL } : st.moviles.find(m => m.id === id); if (st.movil.id !== SIN_MOVIL && grupoARegistrar().length === 1 && !st.chofer) st.chofer = null; const y = scrollY; render(); scrollTo(0, y); return; }
+    const ch = e.target.closest('[data-chofer]'); if (ch) { st.chofer = ch.dataset.chofer; const y = scrollY; render(); scrollTo(0, y); return; }
+    if (e.target.closest('#enviar2')) enviar();
+  };
 }
 
 async function enviar() {
   if (st.enviando) return;
-  const ids = [st.yo.id, ...st.sel].filter(id => !st.regs[id]);
+  const ids = grupoARegistrar();
   if (!ids.length) return;
-  st.enviando = true; actualizarBoton();
+  // Operativo: antes de registrar se elige móvil y chofer
+  if (!esCap() && st.paso === 'grupo') { st.movil = null; st.chofer = null; st.verOtrasBases = false; irA('movil'); return; }
+  st.enviando = true; actualizarBoton(); if (st.paso === 'movil') render();
   try {
     const personas = ids.map(id => { const p = st.pmap[id]; return { id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId) }; });
-    const res = await db.registrar(eid, personas, { id: st.yo.id, nombre: st.yo.nombre });
+    const m = st.movil && st.movil.id !== SIN_MOVIL ? st.movil : null;
+    const extra = m ? { movilId: m.id, movilNombre: m.nombre, choferId: st.chofer && st.chofer !== '_otro' ? st.chofer : '' } : {};
+    const res = await db.registrar(eid, personas, { id: st.yo.id, nombre: st.yo.nombre }, extra);
     localStorage.setItem(YO_KEY, st.yo.id);
-    st.resultado = { res, hora: new Date() };
-    st.paso = 'listo'; st.sel = new Set(); st.q2 = '';
+    st.resultado = { res, hora: new Date(), movil: m?.nombre || '' };
+    st.paso = 'listo'; st.sel = new Set(); st.q2 = ''; st.movil = null; st.chofer = null;
     render();
   } catch (e) {
     toast(errorMsg(e), 'err');
-  } finally { st.enviando = false; actualizarBoton(); }
+  } finally { st.enviando = false; actualizarBoton(); if (st.paso === 'movil') render(); }
 }
 
 /* ---------- paso 3: listo ---------- */
@@ -188,13 +235,13 @@ function pasoListo() {
       <div style="font-size:16px;margin-top:4px;color:#dcfce7">${ok.length} efectivo${ok.length === 1 ? '' : 's'} · ${hora(h)} hs</div>
       ${pend ? `<div class="mt12 small" style="background:rgba(0,0,0,.25);border-radius:10px;padding:8px 12px">${ic.wifi()} Sin señal: se envía solo cuando vuelva la conexión. No cierres esta página.</div>` : ''}
     </div>
-    <div class="label mt20">${ic.fire(13)} ${esc(st.ev.tipo)} · ${esc(st.ev.nombre)}</div>
+    <div class="label mt20">${ic.fire(13)} ${esc(st.ev.tipo)} · ${esc(st.ev.nombre)}${st.resultado.movil ? ' · ' + esc(st.resultado.movil) : ''}</div>
     <div class="card list mt8" style="overflow:hidden">
       ${ok.map(r => fila(r, ic.check('#22c55e', 18), esc(baseNombre(st.pmap[r.id]?.baseId)))).join('')}
       ${dup.map(r => fila(r, ic.check('#9a9aa3', 18), 'ya estaba registrado')).join('')}
       ${err.map(r => fila(r, ic.x(18), 'no se pudo registrar')).join('')}
     </div>
-    <div class="small muted mt16" style="text-align:center;line-height:1.5">Ya figurás en la Mesa de Comando.<br>Esperá directivas del jefe a cargo.<br><b style="color:#fff">Total en el operativo: ${total}</b></div>
+    <div class="small muted mt16" style="text-align:center;line-height:1.5">${esCap() ? `Tu asistencia quedó registrada.<br>Al cerrar la capacitación vas a poder descargar tu constancia.<br><b style="color:#fff">Asistentes: ${total}</b>` : `Ya figurás en la Mesa de Comando.<br>Esperá directivas del jefe a cargo.<br><b style="color:#fff">Total en el operativo: ${total}</b>`}</div>
     ${err.length ? `<button class="btn red block mt16" data-reintentar>Reintentar los que fallaron</button>` : ''}
     <button class="btn ghost block mt16" data-mio>Continuar ${ic.back(16).replace('M15 5l-7 7 7 7', 'M9 5l7 7-7 7')}</button>`;
 }
@@ -210,7 +257,31 @@ function filaReporte(r) {
     ${r.respuesta ? `<div class="mt8 small" style="background:#0f2a1a;border:1px solid #166534;border-radius:10px;padding:8px 10px"><b style="color:#86efac">Mesa de Comando:</b> ${esc(r.respuesta)}</div>` : ''}
   </div>`;
 }
+function pasoMioCapacitacion() {
+  const cerrado = !abierto();
+  return `${evBanner()}${tarjetaYo()}
+    <div class="card pad mt16" style="border-color:#1e3a8a;background:linear-gradient(135deg,#0f1d3d,#141417)">
+      <div class="label" style="color:#93c5fd">Constancia de asistencia</div>
+      ${cerrado ? `<div class="small mt8">La capacitación terminó. Descargá o imprimí tu constancia${st.ev.horas ? ` (${st.ev.horas} h)` : ''}.</div><button class="btn red big block mt16" data-constancia>Descargar mi constancia</button><div class="xs muted mt8" style="text-align:center">En el celular elegí “Guardar como PDF”.</div>`
+      : '<div class="small mt8 muted">Tu asistencia quedó registrada. Cuando el instructor cierre la capacitación vas a poder descargar tu constancia desde esta misma pantalla.</div>'}</div>
+    ${abierto() ? `<button class="btn ghost block mt16" data-comp-add>${ic.users(18)} Registrar compañeros</button>` : ''}
+    ${botonInstalar()}<button class="btn ghost block mt16" data-otro>Ir a otro evento</button>`;
+}
+function pedirConstancia() {
+  const m = modal(`<h2>Tu constancia</h2><div class="small muted mt8">Para que figure tu DNI completo, escribilo acá (se verifica con el padrón y no se guarda).</div>
+    <input class="input mt16" id="cdni" inputmode="numeric" maxlength="11" placeholder="DNI sin puntos" style="font-size:20px;letter-spacing:.06em;text-align:center">
+    <div id="cerr" class="small mt8" style="color:#f87171"></div>
+    <button class="btn red big block mt12" id="cok">Generar constancia</button><button class="btn ghost block mt8" id="csin">Generar sin DNI</button>`);
+  const gen = dni => { m.close(); imprimirConstancias(st.ev, [{ id: st.yo.id, nombre: st.yo.nombre, dni, baseNombre: baseNombre(st.yo.baseId) }]); };
+  $('#cok', m.el).onclick = async () => {
+    const d = soloDigitos($('#cdni', m.el).value);
+    if (d.length < 7 || await personaId(d) !== st.yo.id) return $('#cerr', m.el).textContent = 'El DNI no coincide con tu ficha del padrón.';
+    gen(d.replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+  };
+  $('#csin', m.el).onclick = () => gen('');
+}
 function pasoMio() {
+  if (esCap()) return pasoMioCapacitacion();
   const reps = st.reps.slice().sort((a, b) => b.hora - a.hora);
   return `${evBanner()}${tarjetaYo()}${tarjetaAsignacion()}
     ${abierto() ? `<button class="btn red big block mt20" data-reportar>${ic.msg(20)} Enviar reporte a Mesa de Comando</button>
@@ -352,7 +423,7 @@ function render() {
       return;
     }
   }
-  const pasos = { buscar: [pasoBuscar, bindBuscar, pintarResultados], grupo: [pasoGrupo, bindGrupo, pintarCompaneros], listo: [pasoListo, bindComun], mio: [pasoMio, bindComun], reporte: [pasoReporte, bindReporte] };
+  const pasos = { buscar: [pasoBuscar, bindBuscar, pintarResultados], grupo: [pasoGrupo, bindGrupo, pintarCompaneros], movil: [pasoMovil, bindMovil], listo: [pasoListo, bindComun], mio: [pasoMio, bindComun], reporte: [pasoReporte, bindReporte] };
   const [html, bind, despues] = pasos[st.paso];
   app.innerHTML = marco(html()); bind(); despues && despues();
 }
@@ -396,6 +467,7 @@ function bindComunClick(e) {
   if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', frases: [], lugar: '', geo: null }; irA('reporte'); pedirGps(true); return true; }
   if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', frases: [], lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
   if (e.target.closest('[data-comp-add]')) { irA('grupo'); return true; }
+  if (e.target.closest('[data-constancia]')) { pedirConstancia(); return true; }
   if (e.target.closest('[data-instalar]')) { instalarApp(); return true; }
   if (e.target.closest('[data-otro]')) { localStorage.removeItem(ULT_KEY); location.href = 'registro.html'; return true; }
   return false;
@@ -427,6 +499,7 @@ function refrescar() {
   if (st.ev && !abierto() && !['listo', 'mio'].includes(st.paso)) return render();
   if (st.paso === 'buscar') pintarResultados();
   else if (st.paso === 'grupo') pintarCompaneros();
+  else if (st.paso === 'movil' && !st.enviando) { const y = scrollY; render(); scrollTo(0, y); }
   else if (st.paso === 'mio') render();
 }
 
@@ -454,6 +527,7 @@ async function iniciar() {
     st.asigCargada = true;
     if (st.paso === 'mio') render();
   }, () => {});
+  db.watchMoviles(m => { st.moviles = m; if (st.paso === 'movil') refrescar(); }, () => {});
   db.watchRegistros(eid, r => { st.regs = Object.fromEntries(r.map(x => [x.id, x])); st.cargado.regs = true; refrescar(); }, fallo);
 }
 iniciar();

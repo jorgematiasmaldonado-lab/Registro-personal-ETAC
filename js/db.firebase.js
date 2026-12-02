@@ -140,7 +140,8 @@ export async function crearEvento(d) {
   for (let i = 0; i < 6; i++) {
     const ref = doc(fs, 'eventos', codigo());
     if ((await getDoc(ref)).exists()) continue;
-    await setDoc(ref, { tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', estado: 'abierto', inicio: serverTimestamp(), cierre: null });
+    await setDoc(ref, { categoria: d.categoria || 'operativo', tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '',
+      instructor: d.instructor || '', lugar: d.lugar || '', horas: d.horas || null, estado: 'abierto', inicio: serverTimestamp(), cierre: null });
     return ref.id;
   }
   throw new Error('No se pudo generar el código del evento');
@@ -149,7 +150,7 @@ export const setWhatsappEvento = (id, whatsapp) => updateDoc(doc(fs, 'eventos', 
 // Borra el evento con todos sus registros, reportes y asignaciones (sólo Administrador)
 export async function borrarEvento(eid, progreso) {
   let total = 0;
-  for (const sub of ['registros', 'reportes', 'asignaciones']) {
+  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora']) {
     const snap = await getDocs(collection(fs, 'eventos', eid, sub));
     for (let i = 0; i < snap.docs.length; i += 400) {
       const b = writeBatch(fs);
@@ -159,7 +160,15 @@ export async function borrarEvento(eid, progreso) {
   }
   await deleteDoc(doc(fs, 'eventos', eid));
 }
-export const setEstadoEvento = (id, estado) => updateDoc(doc(fs, 'eventos', id), { estado, cierre: estado === 'cerrado' ? serverTimestamp() : null });
+export const setEstadoEvento = (id, estado, resumen) => updateDoc(doc(fs, 'eventos', id), { estado, cierre: estado === 'cerrado' ? serverTimestamp() : null, ...(resumen ? { resumen } : {}) });
+export const setResumenEvento = (id, resumen) => updateDoc(doc(fs, 'eventos', id), { resumen });
+export const editarEvento = (id, data) => updateDoc(doc(fs, 'eventos', id), data);
+// Lee todo un evento de una vez (para recalcular estadísticas de eventos viejos)
+export async function leerEventoCompleto(eid) {
+  const [r, p, a, m] = await Promise.all(['registros', 'reportes', 'asignaciones', 'movilEstado'].map(c => getDocs(collection(fs, 'eventos', eid, c))));
+  const conHora = d => { const x = d.data(); return { id: d.id, ...x, hora: fecha(x.hora) || new Date(), respHora: fecha(x.respHora) }; };
+  return { regs: r.docs.map(conHora), reps: p.docs.map(conHora), asig: Object.fromEntries(a.docs.map(d => [d.id, d.data()])), movEst: Object.fromEntries(m.docs.map(d => [d.id, d.data()])) };
+}
 
 /* ---------- registros ---------- */
 export const watchRegistros = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'registros'), { includeMetadataChanges: true }, s => {
@@ -167,9 +176,11 @@ export const watchRegistros = (eid, cb, onErr) => onSnapshot(collection(fs, 'eve
 }, logErr(onErr));
 
 // personas: [{id,nombre,baseId,baseNombre}] · por: {id,nombre}
-export async function registrar(eid, personas, por) {
+// extra = {movilId, movilNombre, choferId}
+export async function registrar(eid, personas, por, extra = {}) {
   const res = await Promise.all(personas.map(p => escribir(setDoc(doc(fs, 'eventos', eid, 'registros', p.id), {
     nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '',
+    movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id,
     hora: serverTimestamp(), porId: por?.id || null, porNombre: por?.nombre || null,
   }))));
   return personas.map((p, i) => {
@@ -210,3 +221,25 @@ export async function enviarReporte(eid, r) {
   throw res;
 }
 export const actualizarReporte = (eid, rid, data) => updateDoc(doc(fs, 'eventos', eid, 'reportes', rid), { ...data, ...(data.respuesta !== undefined || data.estado ? { respHora: serverTimestamp() } : {}) });
+
+/* ---------- móviles (padrón por base) ---------- */
+export const watchMoviles = (cb, onErr) => onSnapshot(collection(fs, 'moviles'), s => cb(lista(s)), logErr(onErr));
+export async function saveMovil(m) {
+  const data = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' };
+  if (m.id) { await updateDoc(doc(fs, 'moviles', m.id), data); return m.id; }
+  const ref = doc(collection(fs, 'moviles')); await setDoc(ref, data); return ref.id;
+}
+export const deleteMovil = id => deleteDoc(doc(fs, 'moviles', id));
+export async function importarMoviles(lista_) {
+  const b = writeBatch(fs);
+  lista_.forEach(m => b.set(m.id ? doc(fs, 'moviles', m.id) : doc(collection(fs, 'moviles')), { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' }));
+  await b.commit();
+}
+/* estado de cada móvil dentro de un evento (operativo / fuera de servicio / en base) */
+export const watchMovilEstado = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'movilEstado'), s => cb(Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), logErr(onErr));
+export const setMovilEstado = (eid, mid, estado, por) => setDoc(doc(fs, 'eventos', eid, 'movilEstado', mid), { estado, por: por || '', hora: serverTimestamp() });
+
+/* ---------- bitácora (notas y acciones de la Mesa) ---------- */
+export const watchBitacora = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'bitacora'), s => cb(s.docs.map(d => { const r = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...r, hora: fecha(r.hora) || new Date() }; })), logErr(onErr));
+export const addBitacora = (eid, e) => escribir(setDoc(doc(collection(fs, 'eventos', eid, 'bitacora')), { tipo: e.tipo, texto: String(e.texto || '').slice(0, 500), por: e.por || '', hora: serverTimestamp() }));
+export const borrarBitacora = (eid, id) => deleteDoc(doc(fs, 'eventos', eid, 'bitacora', id));

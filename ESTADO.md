@@ -5,28 +5,21 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 01/12/2026
+**Última actualización:** 02/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
 
 ## Avance
-**92 %** · **Fase 6 — Carga de datos y puesta en uso.**
+**94 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Se creó el proyecto de Firebase etac-operativos.
-- Se cargó la configuración de Firebase en la app: ya no funciona en modo demo.
-- Se actualizó la versión de la app instalada para que tome la nueva configuración.
-- Se activó el ingreso, se creó la base de datos y se publicaron las reglas.
-- Se creó el usuario Administrador y el ingreso funciona en la página publicada.
-- Primera prueba real: evento, registro y reporte por WhatsApp funcionando.
-- El reporte ahora toma la ubicación GPS solo y la manda por WhatsApp con link al mapa.
-- Frases rápidas en los reportes: el efectivo toca opciones y el detalle escrito es opcional.
-- Asignación de sectores y tareas desde la Mesa, también a varios efectivos juntos.
-- El efectivo ve su sector en el celular y el celular vibra si cambia.
-- Mapa con los reportes que tienen GPS, con vista de calles y satélite.
-- Instructivo de una página para efectivos y guía para jefes terminados.
-- El Administrador puede eliminar eventos con todos sus datos, confirmando con el código.
+- Móviles por base: se cargan a mano o con planilla, con tipo y estado.
+- Al registrarse, el efectivo elige el móvil y quién maneja, y registra a toda su dotación junta.
+- Bitácora del evento que se contrae con un botón, con notas de la Mesa y filtros.
+- Capacitaciones con lista de asistencia y constancias individuales, también desde el celular.
+- Informe ejecutivo del operativo, listo para imprimir o guardar en PDF.
+- Estadísticas generales, por base y por efectivo, con ficha de cada efectivo.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.
@@ -39,11 +32,22 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Probar con varios celulares a la vez: funcionó todo.
 - [ ] Probar un operativo completo con varias bases.
 - [ ] Probar el uso sin señal en celulares de los efectivos.
+- [x] Móviles, dotaciones y chofer.
+- [x] Bitácora contraíble.
+- [x] Capacitaciones con asistencia y constancias.
+- [x] Informe ejecutivo por evento.
+- [x] Estadísticas por base y por efectivo.
+- [ ] Publicar las reglas nuevas de Firebase.
+- [ ] Cargar los móviles de Punilla y de las otras bases.
+- [ ] Actualizar la guía para jefes y el instructivo con lo nuevo.
 
 ## Problemas conocidos
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
+- Hasta publicar las reglas nuevas, el registro con móvil da error en Firebase.
+- Los eventos viejos se recalculan la primera vez que se abren las estadísticas.
 
 ## Próximos pasos
+- Publicar las reglas nuevas en Firebase.
+- Importar la planilla de móviles de Punilla.
+- Probar una capacitación real y un operativo con móviles.
 - Conseguir el padrón de las otras siete bases y cargarlo.
-- Reunirse con los jefes para crear sus usuarios.
-- Hacer una prueba real en un operativo.

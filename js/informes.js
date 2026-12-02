@@ -1,0 +1,208 @@
+// Informes imprimibles: informe ejecutivo del evento, lista de asistencia y constancias
+// Maldonado Jorge Matias · JMM Gestiones y Tecnologías
+import { $, $$, esc, fmtDni, hora, fecha, fechaHora, modal, toast, rolNombre, tipoRep, triageDe, TRIAGE, TIPOS_REPORTE } from './util.js';
+import { resumenEvento } from './resumen.js';
+
+const AZUL = '#0b2a5b', AZUL2 = '#1d4ed8', CELESTE = '#e8f0fe';
+const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const fechaLarga = d => d ? `${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}` : '';
+const n1 = x => (Math.round((x || 0) * 10) / 10).toLocaleString('es-AR');
+const durTxt = h => { const m = Math.round((h || 0) * 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}`; };
+const plural = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
+
+// Estilos del documento impreso (se inyectan junto al contenido en #print)
+const ESTILO = `<style>
+  @page{size:A4;margin:12mm}
+  #print{padding:0!important;font-family:'Inter',Arial,sans-serif;color:#111}
+  .inf{font-size:12px;line-height:1.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .inf .banda{background:${AZUL};color:#fff;border-radius:10px;padding:14px 18px;display:flex;align-items:center;gap:16px}
+  .inf .banda img{height:46px;background:#000;border-radius:8px;padding:5px}
+  .inf .banda .t1{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#bcd0ff;font-weight:700}
+  .inf .banda .t2{font-size:20px;font-weight:800;margin-top:2px}
+  .inf .banda .t3{font-size:11.5px;color:#dbe6ff;margin-top:2px}
+  .inf .meta{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;margin:12px 2px;font-size:12px}
+  .inf .meta b{color:${AZUL}}
+  .inf h3{color:${AZUL};font-size:13.5px;margin:16px 0 6px;padding-bottom:4px;border-bottom:2px solid ${AZUL2};text-transform:uppercase;letter-spacing:.06em}
+  .inf .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+  .inf .kpi{background:${CELESTE};border-radius:8px;padding:8px 10px;border-left:4px solid ${AZUL2}}
+  .inf .kpi .v{font-size:21px;font-weight:800;color:${AZUL}}
+  .inf .kpi .l{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#334}
+  .inf p{margin:6px 0;text-align:justify}
+  .inf table{border-collapse:collapse;width:100%;margin-top:4px}
+  .inf th{background:${AZUL}!important;color:#fff!important;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;text-align:left}
+  .inf th,.inf td{border:1px solid #c9d3e6!important;padding:4px 7px!important;font-size:11px!important}
+  .inf tr:nth-child(even) td{background:#f4f7fd!important}
+  .inf .bar{height:8px;background:#dbe6ff;border-radius:4px;overflow:hidden;min-width:80px}
+  .inf .bar i{display:block;height:100%;background:${AZUL2}}
+  .inf .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .inf .obs{border:1px solid #c9d3e6;border-radius:8px;padding:8px 10px;min-height:40px;white-space:pre-wrap}
+  .inf .firmas{display:flex;justify-content:space-around;margin-top:46px;text-align:center;font-size:11px}
+  .inf .firmas div{border-top:1px solid #333;padding-top:4px;width:38%}
+  .inf .pie{margin-top:18px;padding-top:6px;border-top:1px solid #c9d3e6;display:flex;align-items:center;gap:8px;font-size:9.5px;color:#555}
+  .inf .pie img{height:18px;background:#000;border-radius:4px;padding:2px}
+  .inf .salto{page-break-before:always}
+  .inf .avoid{page-break-inside:avoid}
+  .cons{page-break-after:always;border:3px solid ${AZUL};border-radius:14px;padding:26px 34px;min-height:245mm;position:relative;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:'Inter',Arial,sans-serif;color:#111}
+  .cons:last-child{page-break-after:auto}
+  .cons .marco{position:absolute;inset:8px;border:1px solid ${AZUL2};border-radius:10px;pointer-events:none}
+  .cons .logos{display:flex;justify-content:space-between;align-items:center}
+  .cons .logos img{height:58px;background:#000;border-radius:10px;padding:6px}
+  .cons h1{text-align:center;color:${AZUL};font-size:30px;letter-spacing:.12em;margin:40px 0 4px}
+  .cons .sub{text-align:center;color:${AZUL2};letter-spacing:.3em;font-size:12px;font-weight:700}
+  .cons .txt{font-size:16px;line-height:1.9;text-align:justify;margin:40px 10px 0}
+  .cons .nom{font-size:24px;font-weight:800;color:${AZUL};text-align:center;margin:26px 0 6px}
+  .cons .firmas{display:flex;justify-content:space-around;position:absolute;left:40px;right:40px;bottom:70px;text-align:center;font-size:12px}
+  .cons .firmas div{border-top:1px solid #333;padding-top:5px;width:36%}
+  .cons .cod{position:absolute;left:0;right:0;bottom:24px;text-align:center;font-size:10px;color:#666}
+</style>`;
+
+const pie = () => `<div class="pie"><img src="assets/jmm.png" alt="JMM"><span>Generado el ${fechaHora(new Date())} con el Sistema de Registro de Personal de ETAC · Desarrollado por JMM Gestiones y Tecnologías · Maldonado Jorge Matias</span></div>`;
+const banda = (t1, t2, t3) => `<div class="banda"><img src="assets/etac.png" alt="ETAC"><div style="flex:1"><div class="t1">${t1}</div><div class="t2">${t2}</div><div class="t3">${t3}</div></div><img src="assets/jmm.png" alt="JMM" style="height:34px"></div>`;
+const barra = (v, max) => `<div class="bar"><i style="width:${max ? Math.round(v / max * 100) : 0}%"></i></div>`;
+
+function imprimir(html) {
+  $('#print').innerHTML = ESTILO + html;
+  // Esperar a que carguen los logos antes de abrir el diálogo de impresión
+  const imgs = $$('#print img');
+  Promise.all(imgs.map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 150));
+}
+
+/* =========================================================
+   INFORME EJECUTIVO DEL EVENTO
+   ========================================================= */
+const DESTINOS = ['Sr. Director de ETAC', 'Sr. Sub Director de ETAC', 'Jefe de Cuartel de Bomberos Voluntarios', 'Jefe de Base', 'A quien corresponda'];
+
+export function modalInforme(c, ev, datos) {
+  const prev = JSON.parse(localStorage.getItem('etac_informe_dest') || '{}');
+  let dest = prev.dest || DESTINOS[0];
+  const m = modal(`<h2>Informe ejecutivo</h2><div class="small muted mt8">Documento formal del operativo, listo para imprimir o guardar en PDF.</div>
+    <div class="label mt20">Dirigido a</div><div class="chips mt8" id="idest">${DESTINOS.map(d => `<button class="chip ${dest === d ? 'on' : ''}" data-d="${esc(d)}">${esc(d)}</button>`).join('')}</div>
+    <label class="field"><span class="label">Nombre y cargo del destinatario <span class="muted2">(opcional)</span></span><input class="input" id="inom" maxlength="120" placeholder="Ej: Cmdte. Juan Pérez — BBVV Bialet Massé" value="${esc(prev.nom || '')}"></label>
+    <label class="field"><span class="label">Observaciones / conclusiones <span class="muted2">(opcional)</span></span><textarea class="input" id="iobs" rows="4" maxlength="1500" placeholder="Ej: Se controló el foco principal a las 18:40. Se recomienda reforzar la guardia de cenizas."></textarea></label>
+    <label class="row mt12 small" style="gap:8px"><input type="checkbox" id="ianx" checked> Incluir anexo con el listado completo del personal</label>
+    <label class="row mt8 small" style="gap:8px"><input type="checkbox" id="ibit" checked> Incluir cronología (bitácora)</label>
+    <button class="btn red big block mt20" id="igen">Generar informe</button>`);
+  m.el.onclick = e => { const d = e.target.closest('[data-d]'); if (d) { dest = d.dataset.d; $$('#idest .chip', m.el).forEach(x => x.classList.toggle('on', x === d)); } };
+  $('#igen', m.el).onclick = () => {
+    const nom = $('#inom', m.el).value.trim();
+    localStorage.setItem('etac_informe_dest', JSON.stringify({ dest, nom }));
+    const op = { dest, nom, obs: $('#iobs', m.el).value.trim(), anexo: $('#ianx', m.el).checked, bitacora: $('#ibit', m.el).checked };
+    m.close(); imprimir(htmlInforme(c, ev, datos, op));
+  };
+}
+
+function htmlInforme(c, ev, { regs, reps, asig, movEst, bitacora, dotaciones }, op) {
+  const { st, baseNombre } = c;
+  const guardiaDe = id => st.pmap[id]?.guardia || '';
+  const R = resumenEvento(ev, regs, reps, asig, guardiaDe);
+  const abierto = ev.estado === 'abierto';
+  const nb = Object.keys(R.porBase).length;
+  const movs = dotaciones.filter(d => d.id !== '-');
+  const nrep = reps.length;
+  const urg = reps.filter(r => r.tipo === 'urgente');
+  const primeros = regs.slice().sort((a, b) => a.hora - b.hora);
+  const t50 = primeros.length ? primeros[Math.ceil(primeros.length / 2) - 1].hora : null;
+  const baseMax = Object.entries(R.porBase).sort((a, b) => b[1] - a[1])[0];
+
+  // Resumen narrativo armado con los datos
+  const parr = [];
+  parr.push(`El ${fechaLarga(ev.inicio)}, a las ${hora(ev.inicio)} h, la Base ${esc(ev.baseNombre)} abrió el evento <b>${esc(ev.tipo)} — ${esc(ev.nombre)}</b>${ev.creadoPor ? `, a cargo de ${esc(ev.creadoPor)}` : ''}. ${abierto ? `Al momento de este informe (${hora(new Date())} h) el operativo continúa <b>en curso</b>, con ${durTxt(R.duracionHoras)} de duración.` : `El evento se cerró a las ${hora(ev.cierre)} h${ev.cierre && fecha(ev.cierre) !== fecha(ev.inicio) ? ` del ${fecha(ev.cierre)}` : ''}, con una duración total de ${durTxt(R.duracionHoras)}.`}`);
+  if (R.total) parr.push(`Se presentaron <b>${plural(R.total, 'efectivo')}</b> de ${plural(nb, 'base')}${movs.length ? ` en <b>${plural(movs.length, 'móvil', 'móviles')}</b>` : ''}. ${baseMax ? `La base con mayor presencia fue ${esc(baseNombre(baseMax[0]))} (${baseMax[1]}). ` : ''}${t50 ? `La mitad del personal ya estaba registrado a las ${hora(t50)} h. ` : ''}En total se sumaron <b>${n1(R.horasPersona)} horas-persona</b> de trabajo.`);
+  if (nrep) parr.push(`Desde el terreno se recibieron <b>${plural(nrep, 'reporte')}</b>${R.pacientes ? `, con <b>${plural(R.pacientes, 'paciente atendido', 'pacientes atendidos')}</b>` : ''}${urg.length ? ` y <b style="color:#b91c1c">${plural(urg.length, 'urgencia')}</b>` : ''}. ${reps.filter(r => r.estado !== 'resuelto').length ? `Quedan ${reps.filter(r => r.estado !== 'resuelto').length} reportes sin resolver.` : 'Todos los reportes quedaron resueltos.'}`);
+  else parr.push('No se recibieron reportes de campo durante el evento.');
+
+  const kpis = [[R.total, 'Efectivos'], [nb, 'Bases'], [movs.length, 'Móviles'], [durTxt(R.duracionHoras), 'Duración'],
+    [n1(R.horasPersona), 'Horas-persona'], [nrep, 'Reportes'], [R.pacientes, 'Pacientes'], [urg.length, 'Urgencias']];
+
+  const maxB = Math.max(1, ...Object.values(R.porBase));
+  const tBases = Object.entries(R.porBase).sort((a, b) => b[1] - a[1]).map(([b, n]) => `<tr><td>${esc(baseNombre(b))}</td><td style="text-align:right"><b>${n}</b></td><td>${Math.round(n / R.total * 100)}%</td><td>${barra(n, maxB)}</td></tr>`).join('');
+  const tGuard = ['A', 'B', 'C'].filter(g => R.porGuardia[g]).map(g => `<tr><td>Guardia ${g}</td><td style="text-align:right"><b>${R.porGuardia[g]}</b></td></tr>`).join('');
+  const EST = { operativo: 'Operativo', fuera_servicio: 'Fuera de servicio', en_base: 'Volvió a base' };
+  const tMov = movs.map(d => { const ch = d.regs.find(r => r.chofer); return `<tr><td><b>${esc(d.nombre)}</b>${st.mmap[d.id]?.tipo ? ' · ' + esc(st.mmap[d.id].tipo) : ''}</td><td>${esc(ch?.nombre || '—')}</td><td style="text-align:right">${d.regs.length}</td><td>${EST[movEst[d.id]?.estado || 'operativo']}</td></tr>`; }).join('');
+  const sinMov = dotaciones.find(d => d.id === '-')?.regs.length || 0;
+  const tSect = Object.entries(R.sectores).sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true })).map(([s, n]) => `<tr><td>${esc(s)}</td><td style="text-align:right"><b>${n}</b></td></tr>`).join('');
+  const sinSect = R.total - Object.values(R.sectores).reduce((a, b) => a + b, 0);
+  const tRep = TIPOS_REPORTE.filter(t => R.reportes[t.id]).map(t => `<tr><td>${esc(t.t)}</td><td style="text-align:right"><b>${R.reportes[t.id]}</b></td></tr>`).join('');
+  const tTri = TRIAGE.filter(t => R.triage[t.id]).map(t => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${t.c};margin-right:6px"></span>${t.t}</td><td style="text-align:right"><b>${R.triage[t.id]}</b></td></tr>`).join('');
+  const destacados = reps.filter(r => r.tipo === 'urgente' || r.triage === 'rojo' || r.tipo === 'recursos').sort((a, b) => a.hora - b.hora).slice(0, 12);
+  const crono = (bitacora || []).filter(b => op.bitacora && b.tipo !== 'llegada').slice(-30);
+
+  const de = `${esc(st.user.nombre || st.user.email)} — ${esc(rolNombre(st.user.rol))}${st.user.baseId ? ' · Base ' + esc(baseNombre(st.user.baseId)) : ''}`;
+  return `<div class="inf">
+    ${banda('Equipo Técnico de Acción ante Catástrofes · Informe ejecutivo', `${esc(ev.tipo)} · ${esc(ev.nombre)}`, `Base que convoca: ${esc(ev.baseNombre)} · ${fechaHora(ev.inicio)}${ev.cierre ? ' → ' + fechaHora(ev.cierre) : ' · en curso'} · Código ${esc(ev.id)}`)}
+    <div class="meta"><div><b>Para:</b> ${esc(op.dest)}${op.nom ? '<br>' + esc(op.nom) : ''}</div><div><b>De:</b> ${de}</div>
+      <div><b>Fecha del informe:</b> ${fechaLarga(new Date())}, ${hora(new Date())} h</div><div><b>Estado:</b> ${abierto ? 'En curso (informe parcial)' : 'Cerrado'}</div></div>
+    <h3>Resumen</h3>${parr.map(p => `<p>${p}</p>`).join('')}
+    <div class="kpis">${kpis.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
+    <div class="cols avoid">
+      <div><h3>Personal por base</h3><table><thead><tr><th>Base</th><th>Efect.</th><th>%</th><th></th></tr></thead><tbody>${tBases || '<tr><td colspan="4">Sin registros</td></tr>'}</tbody></table>
+        ${tGuard ? `<h3>Por guardia</h3><table><thead><tr><th>Guardia</th><th>Efect.</th></tr></thead><tbody>${tGuard}</tbody></table>` : ''}</div>
+      <div><h3>Sectores asignados</h3><table><thead><tr><th>Sector</th><th>Efect.</th></tr></thead><tbody>${tSect}<tr><td style="color:#666">Sin sector asignado</td><td style="text-align:right">${sinSect}</td></tr></tbody></table></div>
+    </div>
+    ${movs.length ? `<div class="avoid"><h3>Móviles y dotaciones</h3><table><thead><tr><th>Móvil</th><th>Chofer</th><th>Dotación</th><th>Estado</th></tr></thead><tbody>${tMov}</tbody></table>${sinMov ? `<div style="font-size:10.5px;color:#555;margin-top:3px">${plural(sinMov, 'efectivo llegó', 'efectivos llegaron')} sin móvil o por sus propios medios.</div>` : ''}</div>` : ''}
+    ${nrep ? `<div class="cols avoid"><div><h3>Reportes de campo</h3><table><thead><tr><th>Tipo</th><th>Cant.</th></tr></thead><tbody>${tRep}</tbody></table></div>
+      <div><h3>Pacientes por triage</h3><table><thead><tr><th>Triage</th><th>Pac.</th></tr></thead><tbody>${tTri || '<tr><td colspan="2">Sin pacientes</td></tr>'}</tbody></table></div></div>` : ''}
+    ${destacados.length ? `<div class="avoid"><h3>Reportes destacados</h3><table><thead><tr><th>Hora</th><th>Tipo</th><th>Efectivo</th><th>Detalle</th><th>Resolución</th></tr></thead><tbody>${destacados.map(r => `<tr><td>${hora(r.hora)}</td><td>${esc(tipoRep(r.tipo).t)}${triageDe(r.triage) ? ' · ' + triageDe(r.triage).t : ''}</td><td>${esc(r.autorNombre)}</td><td>${esc(r.texto)}${r.lugar ? ' — ' + esc(r.lugar) : ''}</td><td>${r.estado === 'resuelto' ? 'Resuelto' : 'Pendiente'}${r.respuesta ? ': ' + esc(r.respuesta) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${crono.length ? `<h3>Cronología</h3><table><thead><tr><th style="width:62px">Hora</th><th>Novedad</th></tr></thead><tbody>${crono.map(b => `<tr><td>${fecha(b.hora) !== fecha(ev.inicio) ? fecha(b.hora).slice(0, 5) + ' ' : ''}${hora(b.hora)}</td><td>${esc(b.texto)}${b.por ? ` <span style="color:#666">· ${esc(b.por)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
+<div class="avoid">    <h3>Observaciones</h3><div class="obs">${op.obs ? esc(op.obs) : '<span style="color:#888">Sin observaciones.</span>'}</div>
+    <div class="firmas"><div>${esc(st.user.nombre || '')}<br>${esc(rolNombre(st.user.rol))}</div><div>Recibido por<br>${esc(op.nom || op.dest)}</div></div>
+    ${pie()}</div>
+    ${op.anexo && regs.length ? `<div class="salto">${banda('Anexo · Listado del personal', `${esc(ev.nombre)}`, `${plural(R.total, 'efectivo')} · ${fechaHora(ev.inicio)}`)}
+      <table style="margin-top:10px"><thead><tr><th>N°</th><th>Hora</th><th>Apellido y nombre</th><th>DNI</th><th>Base</th><th>Guardia</th><th>Móvil</th><th>Sector / tarea</th></tr></thead>
+      <tbody>${primeros.map((r, i) => `<tr><td>${i + 1}</td><td>${hora(r.hora)}</td><td>${esc(r.nombre)}${r.chofer ? ' (chofer)' : ''}</td><td>${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td><td>${esc(baseNombre(r.baseId))}</td><td>${esc(guardiaDe(r.id))}</td><td>${esc((r.movilNombre || '').replace(/^Móvil\s*/i, ''))}</td><td>${esc([asig[r.id]?.sector, asig[r.id]?.tarea].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>${pie()}</div>` : ''}
+  </div>`;
+}
+
+/* =========================================================
+   CAPACITACIONES: LISTA DE ASISTENCIA Y CONSTANCIAS
+   ========================================================= */
+export function imprimirAsistencia(c, ev, regs) {
+  const { st, baseNombre } = c;
+  const l = regs.slice().sort((a, b) => a.nombre.localeCompare(b.nombre));
+  imprimir(`<div class="inf">
+    ${banda('Capacitación · Lista de asistencia', esc(ev.nombre), `Instructor/a: ${esc(ev.instructor || '—')}${ev.lugar ? ' · ' + esc(ev.lugar) : ''} · ${fechaLarga(ev.inicio)}${ev.horas ? ' · ' + n1(ev.horas) + ' h' : ''}`)}
+    <div class="meta"><div><b>Base que organiza:</b> ${esc(ev.baseNombre)}</div><div><b>Asistentes:</b> ${l.length}</div></div>
+    <table><thead><tr><th style="width:28px">N°</th><th>Apellido y nombre</th><th>DNI</th><th>Base</th><th>Guardia</th><th>Llegada</th><th style="width:140px">Firma</th></tr></thead>
+    <tbody>${l.map((r, i) => `<tr style="height:28px"><td>${i + 1}</td><td>${esc(r.nombre)}</td><td>${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td><td>${esc(baseNombre(r.baseId))}</td><td>${esc(st.pmap[r.id]?.guardia || '')}</td><td>${hora(r.hora)}</td><td></td></tr>`).join('')}</tbody></table>
+    <div class="firmas"><div>${esc(ev.instructor || '')}<br>Instructor/a</div><div>Jefe de Base ${esc(ev.baseNombre)}</div></div>
+    ${pie()}</div>`);
+}
+
+export function modalConstancias(c, ev, regs) {
+  const { st, baseNombre } = c;
+  const l = regs.slice().sort((a, b) => a.nombre.localeCompare(b.nombre));
+  if (!l.length) return toast('Todavía no hay asistentes registrados.', 'err');
+  const sel = new Set(l.map(r => r.id));
+  const m = modal(`<h2>Constancias de asistencia</h2><div class="small muted mt8">Una página por efectivo, con nombre, DNI, tema, instructor, fecha y carga horaria.</div>
+    ${ev.estado === 'abierto' ? '<div class="small mt12" style="color:#fcd34d">La capacitación sigue abierta. Si alguien llega tarde, volvé a imprimir su constancia después.</div>' : ''}
+    <div class="row mt16"><button class="small" data-todos style="text-decoration:underline">Marcar / desmarcar todos</button><span class="small muted right" id="ccnt"></span></div>
+    <div class="card list mt8" style="max-height:340px;overflow:auto">${l.map(r => `<label class="item" style="padding:9px 12px;cursor:pointer"><input type="checkbox" data-c="${r.id}" checked><div class="grow"><b>${esc(r.nombre)}</b><div class="xs muted">Base ${esc(baseNombre(r.baseId))}</div></div></label>`).join('')}</div>
+    <button class="btn red big block mt16" id="cimp"></button>`);
+  const cnt = () => { $('#ccnt', m.el).textContent = `${sel.size} de ${l.length}`; $('#cimp', m.el).textContent = `Imprimir ${sel.size} constancia${sel.size === 1 ? '' : 's'}`; $('#cimp', m.el).disabled = !sel.size; };
+  cnt();
+  m.el.onchange = e => { const cb = e.target.closest('[data-c]'); if (cb) { cb.checked ? sel.add(cb.dataset.c) : sel.delete(cb.dataset.c); cnt(); } };
+  m.el.onclick = e => { if (e.target.closest('[data-todos]')) { const todos = sel.size !== l.length; $$('[data-c]', m.el).forEach(cb => { cb.checked = todos; todos ? sel.add(cb.dataset.c) : sel.delete(cb.dataset.c); }); cnt(); } };
+  $('#cimp', m.el).onclick = () => {
+    m.close();
+    imprimirConstancias(ev, l.filter(r => sel.has(r.id)).map(r => ({ id: r.id, nombre: r.nombre, dni: st.dni[r.id] ? fmtDni(st.dni[r.id]) : '', baseNombre: baseNombre(r.baseId) })));
+  };
+}
+
+// lista: [{id, nombre, dni, baseNombre}] · también se usa desde el celular del efectivo
+export function imprimirConstancias(ev, lista) {
+  const horas = Number(ev.horas) || Math.max(0.5, Math.round(((ev.cierre || new Date()) - ev.inicio) / 1800000) / 2);
+  imprimir(lista.map(p => `<div class="cons"><div class="marco"></div>
+    <div class="logos"><img src="assets/etac.png" alt="ETAC"><div style="text-align:center;font-size:11px;color:${AZUL};font-weight:700;letter-spacing:.12em">EQUIPO TÉCNICO DE ACCIÓN ANTE CATÁSTROFES<br>BASE ${esc((ev.baseNombre || '').toUpperCase())}</div><img src="assets/jmm.png" alt="JMM" style="height:44px"></div>
+    <h1>CONSTANCIA</h1><div class="sub">DE ASISTENCIA A CAPACITACIÓN</div>
+    <div class="txt">Por medio de la presente se deja constancia de que</div>
+    <div class="nom">${esc(p.nombre)}</div>
+    <div style="text-align:center;font-size:14px;color:#333">${p.dni ? 'DNI ' + esc(p.dni) + ' · ' : ''}Base ${esc(p.baseNombre || '')}</div>
+    <div class="txt" style="margin-top:28px">asistió a la capacitación <b>“${esc(ev.nombre)}”</b>, dictada por <b>${esc(ev.instructor || '—')}</b>${ev.lugar ? `, en ${esc(ev.lugar)}` : ''}, el día <b>${fechaLarga(ev.inicio)}</b>, con una carga horaria de <b>${n1(horas)} hora${horas === 1 ? '' : 's'}</b>.</div>
+    <div class="txt" style="margin-top:18px">Se extiende la presente a los fines que el interesado/a estime corresponder.</div>
+    <div class="firmas"><div>${esc(ev.instructor || '')}<br>Instructor/a</div><div>Jefe de Base<br>${esc(ev.baseNombre || '')}</div></div>
+    <div class="cod">Código de verificación ${esc(ev.id)}-${esc(String(p.id || '').slice(-6).toUpperCase())} · Sistema de Registro de Personal ETAC · JMM Gestiones y Tecnologías</div>
+  </div>`).join(''));
+}
+
+// Para otros módulos (estadísticas): imprime HTML con el estilo de los informes
+export const imprimirHTML = html => imprimir(html);
