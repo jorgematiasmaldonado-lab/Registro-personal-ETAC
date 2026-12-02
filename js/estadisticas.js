@@ -63,6 +63,7 @@ function agregar(c, { periodo, desde, hasta, base, cat }) {
       if (!P.ultimo || ev.inicio > P.ultimo.inicio) P.ultimo = ev;
       const B = A.bases[b] = A.bases[b] || { part: 0, personas: new Set(), hOp: 0, hCap: 0, dias: 0 };
       B.part++; B.personas.add(pid); desE ? B.dias += d : capE ? B.hCap += h : B.hOp += h;
+      if (desE) { B.desSet = B.desSet || new Set(); B.desSet.add(ev.id); B.des = B.desSet.size; }
       if (g) A.guardias[g] = (A.guardias[g] || 0) + 1;
     }
   }
@@ -144,7 +145,7 @@ export function vistaEstadisticas(root, c) {
         ${kpi(A.part, 'Participaciones', `${pers} efectivos distintos`)}
         ${kpi(n1(A.hOp), 'Horas en operativos', A.partOp ? `${n1(A.hOp / A.partOp)} h promedio por efectivo` : '')}
         ${kpi(n1(A.hCap), 'Horas de capacitación', A.partCap ? `${A.partCap} asistencias` : '')}
-        ${kpi(A.dias, 'Días de despliegue', A.partDes ? `${A.partDes} participaciones en ${A.des} despliegue${A.des === 1 ? '' : 's'}` : 'días-persona')}
+        ${kpi(A.des, 'Despliegues', A.partDes ? `${A.partDes} participaciones` : 'fuera de la base, varios días')}
         ${kpi(A.pac, 'Pacientes atendidos', `${A.reps} reportes · ${A.urg} urgencias`)}
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px" class="mt16">
@@ -153,8 +154,8 @@ export function vistaEstadisticas(root, c) {
           <div class="label mt20" style="margin-bottom:10px">Participaciones por guardia</div>${barrasH(guard, { color: '#71717a' })}</div>
       </div>
       <div class="card mt16" style="overflow:hidden"><div class="label" style="padding:14px 16px 0">Últimos eventos del período</div>
-        <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Evento</th><th>Base</th><th>Efectivos</th><th class="col-m-hide">Horas / días-persona</th><th class="col-m-hide">Pacientes</th></tr></thead>
-        <tbody>${ult.map(({ ev, R, n }) => `<tr><td class="muted">${fecha(ev.inicio)}</td><td><a href="#/evento/${ev.id}" style="text-decoration:underline"><b>${esc(ev.nombre)}</b></a><div class="xs muted">${esc(ev.tipo)}${ev.estado === 'abierto' ? ' · <span style="color:#ff8a82">en curso</span>' : ''}</div></td><td>${esc(ev.baseNombre)}</td><td><b>${n}</b>${f.base && n !== R.total ? `<span class="xs muted"> de ${R.total}</span>` : ''}</td><td class="col-m-hide">${ev.categoria === 'despliegue' ? (R.diasPersona || 0) + ' días' : n1(R.horasPersona)}</td><td class="col-m-hide">${ev.categoria === 'capacitacion' ? '—' : R.pacientes || 0}</td></tr>`).join('') || '<tr><td colspan="6" class="muted" style="padding:20px;text-align:center">Sin eventos en el período.</td></tr>'}</tbody></table></div></div>`;
+        <div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Evento</th><th>Base</th><th>Efectivos</th><th class="col-m-hide">Duración</th><th class="col-m-hide">Pacientes</th></tr></thead>
+        <tbody>${ult.map(({ ev, R, n }) => `<tr><td class="muted">${fecha(ev.inicio)}</td><td><a href="#/evento/${ev.id}" style="text-decoration:underline"><b>${esc(ev.nombre)}</b></a><div class="xs muted">${esc(ev.tipo)}${ev.estado === 'abierto' ? ' · <span style="color:#ff8a82">en curso</span>' : ''}</div></td><td>${esc(ev.baseNombre)}</td><td><b>${n}</b>${f.base && n !== R.total ? `<span class="xs muted"> de ${R.total}</span>` : ''}</td><td class="col-m-hide">${ev.categoria === 'despliegue' ? (R.duracionDias || 0) + ' días' : n1(R.duracionHoras) + ' h'}</td><td class="col-m-hide">${ev.categoria === 'capacitacion' ? '—' : R.pacientes || 0}</td></tr>`).join('') || '<tr><td colspan="6" class="muted" style="padding:20px;text-align:center">Sin eventos en el período.</td></tr>'}</tbody></table></div></div>`;
   }
   function porBase(A) {
     const bs = (esDirector() ? st.bases : st.bases.filter(b => b.id === st.user.baseId)).filter(b => !f.base || b.id === f.base);
@@ -163,8 +164,8 @@ export function vistaEstadisticas(root, c) {
     return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px">
         <div class="card pad"><div class="label" style="margin-bottom:10px">Participaciones por base</div>${barrasH(filas.map(x => ({ t: x.b.nombre, v: x.B.part, c: col(x.b.id) })))}</div>
         <div class="card pad"><div class="label" style="margin-bottom:10px">Horas en operativos por base</div>${barrasH(filas.map(x => ({ t: x.b.nombre, v: Math.round(x.B.hOp), c: col(x.b.id) })), { fmt: v => v + ' h' })}</div></div>
-      <div class="card mt16" style="overflow:hidden"><div class="tablewrap"><table><thead><tr><th>Base</th><th>Convocó</th><th>Padrón</th><th>Participaron</th><th>% del padrón</th><th>Participaciones</th><th>Horas oper.</th><th>Horas capac.</th><th>Días despl.</th></tr></thead>
-        <tbody>${filas.map(({ b, B, pad, pct }) => `<tr><td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(b.id)}"></span><b>${esc(b.nombre)}</b></span></td><td>${A.convoca[b.id] || 0}</td><td>${pad}</td><td>${B.personas.size}</td><td>${pad ? pct + '%' : '—'}</td><td><b>${B.part}</b></td><td>${n1(B.hOp)}</td><td>${n1(B.hCap)}</td><td>${B.dias || 0}</td></tr>`).join('')}</tbody></table></div></div>`;
+      <div class="card mt16" style="overflow:hidden"><div class="tablewrap"><table><thead><tr><th>Base</th><th>Convocó</th><th>Padrón</th><th>Participaron</th><th>% del padrón</th><th>Participaciones</th><th>Horas oper.</th><th>Horas capac.</th><th>Despliegues</th></tr></thead>
+        <tbody>${filas.map(({ b, B, pad, pct }) => `<tr><td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(b.id)}"></span><b>${esc(b.nombre)}</b></span></td><td>${A.convoca[b.id] || 0}</td><td>${pad}</td><td>${B.personas.size}</td><td>${pad ? pct + '%' : '—'}</td><td><b>${B.part}</b></td><td>${n1(B.hOp)}</td><td>${n1(B.hCap)}</td><td>${B.des || 0}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   function listaEfectivos(A) {
     // Personas del padrón (de la base filtrada) + quienes participaron
@@ -192,14 +193,14 @@ export function vistaEstadisticas(root, c) {
   async function excel() {
     const A = agregar(c, f);
     const ef = listaEfectivos(A).map(({ p, P }) => [p.nombre, st.dni[p.id] || '', baseNombre(p.baseId), p.guardia || '', P.op, Math.round(P.hOp * 10) / 10, P.cap, Math.round(P.hCap * 10) / 10, P.des, P.dias, P.ultimo ? fecha(P.ultimo.inicio) : '']);
-    const evs = A.eventos.map(({ ev, R, n }) => [fecha(ev.inicio), ({ capacitacion: 'Capacitación', despliegue: 'Despliegue' })[ev.categoria] || 'Operativo', ev.tipo, ev.nombre, ev.baseNombre, n, R.total, R.duracionHoras, R.horasPersona, R.diasPersona || '', R.pacientes || 0, ev.estado]);
-    const bases = Object.entries(A.bases).map(([b, B]) => [baseNombre(b), A.convoca[b] || 0, B.personas.size, B.part, Math.round(B.hOp), Math.round(B.hCap), B.dias || 0]);
+    const evs = A.eventos.map(({ ev, R, n }) => [fecha(ev.inicio), ({ capacitacion: 'Capacitación', despliegue: 'Despliegue' })[ev.categoria] || 'Operativo', ev.tipo, ev.nombre, ev.baseNombre, n, R.total, R.duracionHoras, R.duracionDias || '', R.pacientes || 0, ev.estado]);
+    const bases = Object.entries(A.bases).map(([b, B]) => [baseNombre(b), A.convoca[b] || 0, B.personas.size, B.part, Math.round(B.hOp), Math.round(B.hCap), B.des || 0]);
     const nom = `ETAC_estadisticas_${new Date().toISOString().slice(0, 10)}`;
     try {
       await cargarScript(LIB_XLSX); const X = window.XLSX; const wb = X.utils.book_new();
       X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Apellido y nombre', 'DNI', 'Base', 'Guardia', 'Operativos', 'Horas operativos', 'Capacitaciones', 'Horas capacitación', 'Despliegues', 'Días de despliegue', 'Último evento'], ...ef]), 'Por efectivo');
-      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Base', 'Eventos convocados', 'Efectivos que participaron', 'Participaciones', 'Horas operativos', 'Horas capacitación', 'Días de despliegue'], ...bases]), 'Por base');
-      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Fecha', 'Categoría', 'Tipo', 'Evento', 'Base que convoca', 'Efectivos (filtro)', 'Efectivos (total)', 'Duración (h)', 'Horas-persona', 'Días-persona', 'Pacientes', 'Estado'], ...evs]), 'Eventos');
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Base', 'Eventos convocados', 'Efectivos que participaron', 'Participaciones', 'Horas operativos', 'Horas capacitación', 'Despliegues'], ...bases]), 'Por base');
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Fecha', 'Categoría', 'Tipo', 'Evento', 'Base que convoca', 'Efectivos (filtro)', 'Efectivos (total)', 'Duración (h)', 'Duración (días)', 'Pacientes', 'Estado'], ...evs]), 'Eventos');
       X.writeFile(wb, nom + '.xlsx');
     } catch {
       const csv = [['Apellido y nombre', 'DNI', 'Base', 'Guardia', 'Operativos', 'Horas operativos', 'Capacitaciones', 'Horas capacitación', 'Despliegues', 'Días de despliegue', 'Último evento'], ...ef].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
@@ -215,11 +216,11 @@ export function vistaEstadisticas(root, c) {
     const maxB = Math.max(1, ...bases.map(([, B]) => B.part));
     const html = `<div class="inf">
       <div class="banda"><img src="assets/etac.png"><div style="flex:1"><div class="t1">Equipo Técnico de Acción ante Catástrofes · Informe estadístico</div><div class="t2">${f.base ? 'Base ' + esc(baseNombre(f.base)) : 'Todas las bases'} · ${esc(perTxt)}</div><div class="t3">${f.cat === 'operativo' ? 'Sólo operativos' : f.cat === 'capacitacion' ? 'Sólo capacitaciones' : 'Operativos y capacitaciones'} · Emitido por ${esc(st.user.nombre || '')} (${esc(rolNombre(st.user.rol))})</div></div><img src="assets/jmm.png" style="height:34px"></div>
-      <h3>Resumen</h3><p>En el período se registraron <b>${A.op} operativos</b>, <b>${A.cap} capacitaciones</b> y <b>${A.des} despliegues</b> (${A.dias} días-persona), con <b>${A.part} participaciones</b> de ${Object.keys(A.personas).length} efectivos distintos. Se sumaron <b>${n1(A.hOp)} horas</b> de trabajo en operativos y <b>${n1(A.hCap)} horas</b> de capacitación. Se atendieron <b>${A.pac} pacientes</b> y se recibieron ${A.reps} reportes de campo, ${A.urg} de ellos urgentes.</p>
-      <div class="kpis">${[[A.op + A.cap + A.des, 'Eventos'], [A.part, 'Participaciones'], [n1(A.hOp), 'Horas operativos'], [n1(A.hCap), 'Horas capacitación'], [A.dias, 'Días despliegue'], [Object.keys(A.personas).length, 'Efectivos'], [A.pac, 'Pacientes'], [A.urg, 'Urgencias']].map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
+      <h3>Resumen</h3><p>En el período se registraron <b>${A.op} operativos</b>, <b>${A.cap} capacitaciones</b> y <b>${A.des} despliegues</b>, con <b>${A.part} participaciones</b> de ${Object.keys(A.personas).length} efectivos distintos. Se sumaron <b>${n1(A.hOp)} horas</b> de trabajo en operativos y <b>${n1(A.hCap)} horas</b> de capacitación. Se atendieron <b>${A.pac} pacientes</b> y se recibieron ${A.reps} reportes de campo, ${A.urg} de ellos urgentes.</p>
+      <div class="kpis">${[[A.op + A.cap + A.des, 'Eventos'], [A.part, 'Participaciones'], [n1(A.hOp), 'Horas operativos'], [n1(A.hCap), 'Horas capacitación'], [Object.keys(A.personas).length, 'Efectivos'], [A.pac, 'Pacientes'], [A.urg, 'Urgencias']].map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
       <h3>Por base</h3><table><thead><tr><th>Base</th><th>Convocó</th><th>Efectivos</th><th>Particip.</th><th>Horas oper.</th><th>Horas capac.</th><th></th></tr></thead><tbody>${bases.map(([b, B]) => `<tr><td>${esc(baseNombre(b))}</td><td>${A.convoca[b] || 0}</td><td>${B.personas.size}</td><td><b>${B.part}</b></td><td>${n1(B.hOp)}</td><td>${n1(B.hCap)}</td><td><div class="bar"><i style="width:${B.part / maxB * 100}%"></i></div></td></tr>`).join('')}</tbody></table>
       <h3>Efectivos con más horas</h3><table><thead><tr><th>N°</th><th>Apellido y nombre</th><th>Base</th><th>Operativos</th><th>Horas oper.</th><th>Capacit.</th><th>Horas capac.</th></tr></thead><tbody>${top.map(({ p, P }, i) => `<tr><td>${i + 1}</td><td>${esc(p.nombre)}</td><td>${esc(baseNombre(p.baseId))}</td><td>${P.op}</td><td>${n1(P.hOp)}</td><td>${P.cap}</td><td>${n1(P.hCap)}</td></tr>`).join('')}</tbody></table>
-      <h3>Eventos del período</h3><table><thead><tr><th>Fecha</th><th>Evento</th><th>Base</th><th>Efect.</th><th>Horas-persona</th></tr></thead><tbody>${A.eventos.slice().sort((a, b) => a.ev.inicio - b.ev.inicio).map(({ ev, R, n }) => `<tr><td>${fecha(ev.inicio)}</td><td>${esc(ev.tipo)} · ${esc(ev.nombre)}</td><td>${esc(ev.baseNombre)}</td><td>${n}</td><td>${n1(R.horasPersona)}</td></tr>`).join('')}</tbody></table>
+      <h3>Eventos del período</h3><table><thead><tr><th>Fecha</th><th>Evento</th><th>Base</th><th>Efect.</th><th>Horas-persona / duración</th></tr></thead><tbody>${A.eventos.slice().sort((a, b) => a.ev.inicio - b.ev.inicio).map(({ ev, R, n }) => `<tr><td>${fecha(ev.inicio)}</td><td>${esc(ev.tipo)} · ${esc(ev.nombre)}</td><td>${esc(ev.baseNombre)}</td><td>${n}</td><td>${ev.categoria === 'despliegue' ? (R.duracionDias || 0) + ' días' : n1(R.horasPersona) + ' h'}</td></tr>`).join('')}</tbody></table>
       <div class="pie"><img src="assets/jmm.png"><span>Generado el ${fechaHora(new Date())} · Sistema de Registro de Personal ETAC · JMM Gestiones y Tecnologías · Maldonado Jorge Matias</span></div></div>`;
     import('./informes.js').then(m => m.imprimirHTML(html));
   }

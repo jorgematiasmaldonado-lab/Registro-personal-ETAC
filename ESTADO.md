@@ -18,7 +18,9 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Responsable a cargo designado por la Dirección, que puede manejarlo desde su celular.
 - Días por efectivo, desde que sale de su base hasta que regresa.
 - Recambio de personal sin cerrar el despliegue, con relevos numerados.
-- Parte diario e informe ejecutivo del despliegue; estadísticas con días de despliegue.
+- Parte diario e informe ejecutivo del despliegue.
+- Responsable a cargo: también Director, Sub Director y jefes de base.
+- Se quitó el total de días-persona y el informe marca claro al conductor de cada móvil.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.

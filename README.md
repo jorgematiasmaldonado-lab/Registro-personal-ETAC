@@ -70,12 +70,12 @@ Debajo del panel hay una bitácora con la cronología del evento: apertura, lleg
 Al abrir un evento se elige **Operativo** o **Capacitación** (tema, instructor, lugar y horas). Los asistentes se registran con el mismo QR, sin móvil ni reportes. La Mesa imprime la **lista de asistencia** (con columna de firma) y las **constancias individuales** (una hoja por efectivo, con DNI completo). Al cerrar la capacitación, cada efectivo puede descargar su constancia desde el celular.
 
 ## Despliegues (en representación de ETAC)
-Para cuando ETAC viaja varios días a otra provincia con personal de todas las bases. Lo abren el Director, el Sub Director o el Administrador (**Abrir evento → Despliegue**): destino, quién convoca, **responsable a cargo** (cualquier efectivo del padrón), fecha de salida y regreso estimado. No pertenece a ninguna base: figura como “ETAC · Dirección”.
-- Si el responsable tiene usuario, se lo elige en “Usuario que lo maneja”: puede hacer recambios, asignar, anotar en la bitácora y cerrar desde su celular.
+Para cuando ETAC viaja varios días a otra provincia con personal de todas las bases. Lo abren el Director, el Sub Director o el Administrador (**Abrir evento → Despliegue**): destino, quién convoca, **responsable a cargo** (Director, Sub Director, Jefe o Sub Jefe de Base, o cualquier efectivo del padrón), fecha de salida y regreso estimado. No pertenece a ninguna base: figura como “ETAC · Dirección”.
+- Si el responsable es una autoridad, ya lo maneja con su usuario. Si es otro efectivo con usuario, se lo elige en “Usuario que lo maneja”: puede hacer recambios, asignar, anotar en la bitácora y cerrar desde su celular.
 - **Días:** cada efectivo cuenta desde que sale de su base hasta que regresa, ambos días incluidos. Las fechas se corrigen tocando la columna Días (o “Salida / regreso” para varios a la vez).
 - **Recambio:** se marca quiénes regresan y la fecha. El despliegue sigue abierto: los que se registran después forman el relevo siguiente. Se puede repetir las veces que haga falta.
 - **Parte diario:** quiénes estaban en el lugar ese día, quiénes salieron o regresaron, novedades de la bitácora y reportes.
-- Al cerrar, los que seguían allá quedan con regreso ese día. El informe ejecutivo trae relevos y días por efectivo, y las estadísticas suman **días de despliegue** (no horas).
+- Al cerrar, los que seguían allá quedan con regreso ese día. El informe ejecutivo trae los relevos, el conductor de cada móvil y los días de cada efectivo. En las estadísticas los despliegues se cuentan aparte, con los días de cada efectivo.
 
 ## Informe ejecutivo
 Cada operativo tiene un botón **Informe ejecutivo**: documento A4 en azul con los logos, dirigido al Director, Sub Director, un Jefe de Cuartel de Bomberos o a quien corresponda. Trae resumen redactado, indicadores, personal por base y guardia, móviles y dotaciones, sectores, reportes destacados, cronología, observaciones, firmas y anexo opcional con el listado del personal. Se imprime o se guarda como PDF.

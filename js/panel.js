@@ -184,7 +184,7 @@ function vistaEventos(root) {
         <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${des ? 'DESPLIEGUE · ' : ''}${esc(e.tipo.toUpperCase())}<span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO' : 'CERRADO'}</span></div>
         <div class="bb" style="font-size:19px;margin-top:8px">${esc(e.nombre)}</div>
         <div class="small muted mt8">${cap ? `Instructor: ${esc(e.instructor || '—')} · ${e.horas ? e.horas + ' h · ' : ''}` : ''}${des ? `A cargo: ${esc(e.responsable?.nombre || '—')} · Salida ${fmtDia(e.salida)}${ab ? ` · día ${diasEntre(e.salida, isoDia(new Date()))}` : e.cierre ? ' → ' + fecha(e.cierre) : ''}${e.relevo > 1 ? ` · relevo ${e.relevo}` : ''}` : `Base ${esc(e.baseNombre)} · ${fechaHora(e.inicio)}${e.cierre ? ' → ' + hora(e.cierre) : ''}`}</div>
-        ${ab ? `<div class="row mt12"><span class="bb" style="font-size:34px;letter-spacing:-.03em">${cuentas[e.id] ?? '…'}</span><span class="muted small">${cap ? 'asistentes' : 'efectivos'}<br>registrados</span></div>` : e.resumen ? `<div class="small muted mt8">${e.resumen.total} ${cap ? 'asistentes' : 'efectivos'}${des ? ` · ${e.resumen.diasPersona || 0} días-persona` : e.resumen.horasPersona ? ' · ' + Math.round(e.resumen.horasPersona) + ' horas-persona' : ''}</div>` : ''}
+        ${ab ? `<div class="row mt12"><span class="bb" style="font-size:34px;letter-spacing:-.03em">${cuentas[e.id] ?? '…'}</span><span class="muted small">${cap ? 'asistentes' : 'efectivos'}<br>registrados</span></div>` : e.resumen ? `<div class="small muted mt8">${e.resumen.total} ${cap ? 'asistentes' : 'efectivos'}${des ? ` · ${e.resumen.duracionDias || 0} días` : e.resumen.horasPersona ? ' · ' + Math.round(e.resumen.horasPersona) + ' horas-persona' : ''}</div>` : ''}
       </a>`;
     }).join('') : `<div class="card pad muted">${filtro === 'abiertos' ? 'No hay eventos abiertos. Tocá “Abrir evento” para crear uno.' : 'No hay eventos.'}</div>`;
   }
@@ -271,18 +271,28 @@ function modalNuevoEvento() {
 
 /* ---------- responsable a cargo de un despliegue ---------- */
 // Cualquier efectivo de ETAC que designe la Dirección; si tiene usuario, lo maneja desde la app
+const ROLES_A_CARGO = ['director', 'subdirector', 'jefe_base', 'subjefe_base'];
+const autoridades = () => st.usuarios.filter(u => u.activo !== false && ROLES_A_CARGO.includes(u.rol)).sort((a, b) => ROLES_A_CARGO.indexOf(a.rol) - ROLES_A_CARGO.indexOf(b.rol) || (a.nombre || '').localeCompare(b.nombre || ''));
+const etiquetaAut = u => `${u.nombre || u.email} — ${rolNombre(u.rol)}${u.baseId ? ' ' + baseNombre(u.baseId) : ''}`;
 function campoResponsable(ev) {
   const usu = st.usuarios.filter(u => u.activo !== false).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
-  return `<label class="field"><span class="label">Responsable a cargo</span><input class="input" id="dresp" list="dresplist" placeholder="Escribí el apellido y elegilo de la lista" autocomplete="off" value="${esc(ev?.responsable?.nombre ? etiquetaResp(ev.responsable.pid) : '')}"></label>
-    <datalist id="dresplist">${st.padron.filter(p => p.activo !== false).map(p => `<option value="${esc(etiquetaResp(p.id))}"></option>`).join('')}</datalist>
+  const actual = ev?.responsable ? (ev.responsable.pid ? etiquetaResp(ev.responsable.pid) : (st.usuarios.find(u => u.id === ev.responsable.uid) ? etiquetaAut(st.usuarios.find(u => u.id === ev.responsable.uid)) : ev.responsable.nombre)) : '';
+  return `<label class="field"><span class="label">Responsable a cargo</span><input class="input" id="dresp" list="dresplist" placeholder="Director, Sub Director, jefes o cualquier efectivo" autocomplete="off" value="${esc(actual)}"></label>
+    <datalist id="dresplist">${autoridades().map(u => `<option value="${esc(etiquetaAut(u))}"></option>`).join('')}${st.padron.filter(p => p.activo !== false).map(p => `<option value="${esc(etiquetaResp(p.id))}"></option>`).join('')}</datalist>
     <label class="field"><span class="label">Usuario que lo maneja desde la app <span class="muted2">(opcional)</span></span><select class="input" id="duser"><option value="">Sólo la Dirección</option>${usu.map(u => `<option value="${u.id}" ${ev?.responsableUid === u.id ? 'selected' : ''}>${esc(u.nombre || u.email)} · ${esc(rolNombre(u.rol))}${u.baseId ? ' · ' + esc(baseNombre(u.baseId)) : ''}</option>`).join('')}</select></label>
-    <div class="xs muted mt8">Si el responsable tiene usuario, elegilo acá: va a poder hacer recambios, asignar y cerrar el despliegue desde su celular.</div>`;
+    <div class="xs muted mt8">Si elegís como responsable al Director, al Sub Director o a un jefe, ya lo maneja con su usuario. Si es otro efectivo con usuario, elegilo acá: va a poder hacer recambios, asignar y cerrar el despliegue desde su celular.</div>`;
 }
 const etiquetaResp = pid => { const p = st.pmap[pid]; return p ? `${p.nombre} — Base ${baseNombre(p.baseId)}` : ''; };
 function leerResponsable(el) {
   const v = $('#dresp', el).value.trim();
+  const u = autoridades().find(x => etiquetaAut(x) === v);
+  if (u) {
+    // Autoridad: si también figura en el padrón, se vincula su ficha
+    const p = st.padron.find(x => norm(x.nombre) === norm(u.nombre || ''));
+    return { responsable: { pid: p?.id || '', uid: u.id, nombre: u.nombre || u.email, cargo: rolNombre(u.rol) + (u.baseId ? ' ' + baseNombre(u.baseId) : '') }, uid: $('#duser', el).value || u.id };
+  }
   const p = st.padron.find(x => etiquetaResp(x.id) === v) || st.padron.find(x => norm(x.nombre) === norm(v.split(' — ')[0]));
-  if (!p) return { error: 'Elegí el responsable a cargo de la lista del padrón.' };
+  if (!p) return { error: 'Elegí el responsable a cargo de la lista.' };
   return { responsable: { pid: p.id, nombre: p.nombre }, uid: $('#duser', el).value || '' };
 }
 
@@ -313,7 +323,7 @@ function vistaPanel(root, eid) {
       <div style="flex:1 1 360px;min-width:0"><div class="row xs bb wrap" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${des ? `DESPLIEGUE · ${esc(ev.tipo.toUpperCase())} · EN REPRESENTACIÓN DE ETAC` : `${esc(ev.tipo.toUpperCase())} · BASE ${esc(ev.baseNombre.toUpperCase())}`}
         <span class="live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO · desde ' + hora(ev.inicio) : 'CERRADO · ' + fechaHora(ev.cierre)}</span></div>
         <h1 style="margin-top:6px">${esc(ev.nombre)}</h1>
-        ${des ? `<div class="small muted mt8" style="line-height:1.6">A cargo: <b style="color:#fff">${esc(ev.responsable?.nombre || '—')}</b>${ev.convoca ? ' · Convoca: ' + esc(ev.convoca) : ''}${puede && esDirector() ? ` · <button data-a="resp" style="text-decoration:underline">cambiar</button>` : ''}<br>
+        ${des ? `<div class="small muted mt8" style="line-height:1.6">A cargo: <b style="color:#fff">${esc(ev.responsable?.nombre || '—')}</b>${ev.responsable?.cargo ? ' (' + esc(ev.responsable.cargo) + ')' : ''}${ev.convoca ? ' · Convoca: ' + esc(ev.convoca) : ''}${puede && esDirector() ? ` · <button data-a="resp" style="text-decoration:underline">cambiar</button>` : ''}<br>
           ${ev.whatsapp ? `<span style="color:#86efac">WhatsApp Mesa: ${esc(fmtWA(ev.whatsapp))}</span> · ` : ''}Salida ${fmtDia(ev.salida)} · <b style="color:#fcd34d">día ${diasEntre(ev.salida, isoDia(hasta()))}</b>${ev.regresoEst ? ' · regreso estimado ' + fmtDia(ev.regresoEst) : ''} · relevo ${ev.relevo || 1}${(ev.recambios || []).length ? ` (${ev.recambios.length} recambio${ev.recambios.length > 1 ? 's' : ''})` : ''}</div>` : ''}
         ${des ? '' : cap ? `<div class="small muted mt8">Instructor/a: <b style="color:#fff">${esc(ev.instructor || '—')}</b>${ev.lugar ? ' · ' + esc(ev.lugar) : ''}${ev.horas ? ' · ' + ev.horas + ' h' : ''}${puede ? ` · <button data-a="editcap" style="text-decoration:underline">editar</button>` : ''}</div>`
         : `<button class="small mt8 row" style="gap:6px;color:${ev.whatsapp ? '#86efac' : 'var(--m)'}" data-a="wa" ${puede ? '' : 'disabled'}>${ic.msg(15)} ${ev.whatsapp ? 'WhatsApp Mesa: ' + esc(fmtWA(ev.whatsapp)) : 'Sin WhatsApp de Mesa'}${puede ? ' · <u>cambiar</u>' : ''}</button>`}</div>
@@ -388,7 +398,7 @@ function vistaPanel(root, eid) {
     const nb = new Set(regs.map(r => r.baseId)).size;
     const t = turno();
     if (esDes()) pintarRelevos();
-    $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">${regs.reduce((s2, r) => s2 + diasDe(r, est, hasta()), 0)} días-persona</span>` : `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
+    $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">Día ${diasEntre(ev.salida, isoDia(hasta()))}</span>` : `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
     const cnt = {}; regs.forEach(r => cnt[r.baseId] = (cnt[r.baseId] || 0) + 1);
     const max = Math.max(1, ...Object.values(cnt));
     const lista = [...st.bases].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0) || a.nombre.localeCompare(b.nombre));
@@ -1047,7 +1057,7 @@ async function exportarEvento(ev, regs, reps = [], asig = {}, extra = {}) {
     if (des) {
       const hasta = ev.cierre || new Date();
       const filas = regs.slice().sort((x, y) => relevoDe(x, ev) - relevoDe(y, ev) || x.nombre.localeCompare(y.nombre)).map(r => { const pe = periodosDe(r, extra.est || {}); return [r.nombre, st.dni[r.id] || '', baseNombre(r.baseId), relevoDe(r, ev), pe.map(x => fmtDia(x.salida)).join(' / '), pe.map(x => x.regreso ? fmtDia(x.regreso) : 'Sigue allá').join(' / '), diasDe(r, extra.est || {}, hasta)]; });
-      const wsd = X.utils.aoa_to_sheet([[`Despliegue · ${ev.nombre} · A cargo: ${ev.responsable?.nombre || ''}`], [], ['Apellido y nombre', 'DNI', 'Base', 'Relevo', 'Salida de la base', 'Regreso', 'Días'], ...filas, [], ['TOTAL días-persona', '', '', '', '', '', filas.reduce((t, f) => t + f[6], 0)]]);
+      const wsd = X.utils.aoa_to_sheet([[`Despliegue · ${ev.nombre} · A cargo: ${ev.responsable?.nombre || ''}`], [], ['Apellido y nombre', 'DNI', 'Base', 'Relevo', 'Salida de la base', 'Regreso', 'Días'], ...filas]);
       wsd['!cols'] = [{ wch: 34 }, { wch: 12 }, { wch: 20 }, { wch: 8 }, { wch: 18 }, { wch: 18 }, { wch: 7 }];
       X.utils.book_append_sheet(wb, wsd, 'Días por efectivo');
     }
