@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 02/12/2026
+**Última actualización:** 08/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -40,6 +40,8 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Estadísticas por base y por efectivo.
 - [x] Despliegues con recambio, días y parte diario.
 - [ ] Publicar las reglas nuevas de Firebase.
+- [ ] Limitar la clave de Firebase al dominio de la app en Google Cloud y cerrar el aviso de GitHub.
+- [ ] Decidir cómo proteger mejor los DNI del padrón (ver problemas conocidos).
 - [ ] Cargar los móviles de Punilla y de las otras bases.
 - [x] Actualizar la guía para jefes, el instructivo y el video con lo nuevo.
 
@@ -47,6 +49,9 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
 - Hasta publicar las reglas nuevas, el registro con móvil da error en Firebase.
 - Los eventos viejos se recalculan la primera vez que se abren las estadísticas.
+- El identificador de cada efectivo sale del DNI con un texto fijo que viaja en la página.
+- Cualquiera que entre como anónimo puede leer el padrón y, probando números, adivinar los DNI.
+- Esconder ese texto no alcanza: la página lo necesita. Hay que cambiar el método y reconvertir el padrón.
 
 ## Próximos pasos
 - Publicar las reglas nuevas en Firebase.
