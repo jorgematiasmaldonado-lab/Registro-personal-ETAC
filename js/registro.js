@@ -217,7 +217,7 @@ async function enviar() {
     st.paso = 'listo'; st.sel = new Set(); st.q2 = ''; st.movil = null; st.chofer = null;
     render();
   } catch (e) {
-    toast(errorMsg(e), 'err');
+    toast(esc(errorMsg(e)), 'err');
   } finally { st.enviando = false; actualizarBoton(); if (st.paso === 'movil') render(); }
 }
 
@@ -386,7 +386,7 @@ async function enviarReporte(viaWA = false) {
     else if (res.pendiente) setTimeout(() => ofrecerWhatsApp(texto), 50);
     else toast('Reporte enviado a la Mesa de Comando');
     st.rep = null; st.paso = 'mio';
-  } catch (e) { toast(String(e?.code || '').includes('permission') ? 'No se pudo enviar: el evento está cerrado o no figurás registrado.' : errorMsg(e), 'err'); }
+  } catch (e) { toast(String(e?.code || '').includes('permission') ? 'No se pudo enviar: el evento está cerrado o no figurás registrado.' : esc(errorMsg(e)), 'err'); }
   finally { st.enviando = false; render(); }
 }
 // Ubicación GPS: se pide sola al abrir el reporte (funciona sin internet, usa los satélites)

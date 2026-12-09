@@ -12,7 +12,8 @@ const NO = ['JUAN', 'MARÍA', 'LUCAS', 'CARLA', 'DIEGO', 'ROMINA', 'PABLO', 'GAB
 
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const pick = a => a[Math.floor(rnd() * a.length)];
-const uid = () => Math.random().toString(36).slice(2, 10);
+// Identificadores con el generador seguro del navegador (no Math.random)
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 10);
 
 async function sembrar() {
   const s = { config: {}, moviles: {}, movilEstado: {}, bitacora: {}, bases: [], usuarios: [], previstos: [], padron: {}, padronDni: {}, eventos: {}, registros: {}, reportes: {} };
@@ -197,7 +198,7 @@ export const watchEvento = (id, cb) => sub(() => cb(S.eventos[id] ? fixEv(id, S.
 export async function crearEvento(d) {
   await demora();
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const id = Array.from({ length: 6 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => ABC[b % ABC.length]).join('');
   S.eventos[id] = { categoria: d.categoria || 'operativo', tipo: d.tipo, nombre: d.nombre, baseId: d.baseId, baseNombre: d.baseNombre, creadoPor: d.creadoPor, whatsapp: d.whatsapp || '', instructor: d.instructor || '', lugar: d.lugar || '', horas: d.horas || null, estado: 'abierto', inicio: new Date().toISOString(), cierre: null, ...(JSON.parse(JSON.stringify(d.extra || {}))) };
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }

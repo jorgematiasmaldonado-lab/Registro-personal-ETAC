@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 08/12/2026
+**Última actualización:** 09/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,13 +14,11 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Nuevo tipo de evento: Despliegue, en representación de ETAC, sin base propia.
-- Responsable a cargo designado por la Dirección, que puede manejarlo desde su celular.
-- Días por efectivo, desde que sale de su base hasta que regresa.
-- Recambio de personal sin cerrar el despliegue, con relevos numerados.
-- Parte diario e informe ejecutivo del despliegue.
-- Responsable a cargo: también Director, Sub Director y jefes de base.
-- Se quitó el total de días-persona y el informe marca claro al conductor de cada móvil.
+- Revisión de los 4 avisos de CodeQL.
+- Real: un texto de una planilla Excel con error podía mostrarse como código en el aviso de pantalla. Ya se muestra solo como texto.
+- Los mensajes de error y las fechas de Estadísticas ahora también se escapan.
+- El modo demo usa el generador seguro del navegador para sus códigos.
+- Versión de la app subida a etac-v11, para que los celulares tomen el arreglo.
 
 ## Pendientes
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.

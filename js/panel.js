@@ -42,7 +42,7 @@ db.onAuth(u => {
 });
 
 function iniciarDatos() {
-  const onErr = e => toast(errorMsg(e), 'err');
+  const onErr = e => toast(esc(errorMsg(e)), 'err');
   const avisar = kind => { st.cargado[kind] = true; vista?.update?.(kind); };
   dataSubs.push(db.watchBases(b => { st.bases = b; const r = $('#urol'); if (r) r.textContent = textoRol(st.user); avisar('bases'); }, onErr));
   dataSubs.push(db.watchEventos(e => { st.eventos = e; avisar('eventos'); }, onErr));
@@ -593,7 +593,7 @@ function vistaPanel(root, eid) {
       <div class="row wrap mt16" style="gap:10px">${mid !== '-' ? `<button class="btn red" data-masig>${ic.pin(16)} Asignar sector a toda la dotación</button>` : ''}<button class="btn ghost" data-mfil>Ver en la tabla</button></div>`);
     m.el.onclick = async e => {
       const b = e.target.closest('[data-me]');
-      if (b) { try { await db.setMovilEstado(eid, mid, b.dataset.me, por()); log('movil', `${x.nombre}: ${EST_MOV[b.dataset.me][0]}`); m.close(); toast(`${esc(x.nombre)}: ${EST_MOV[b.dataset.me][0]}`, 'info'); } catch (er) { toast(errorMsg(er), 'err'); } return; }
+      if (b) { try { await db.setMovilEstado(eid, mid, b.dataset.me, por()); log('movil', `${x.nombre}: ${EST_MOV[b.dataset.me][0]}`); m.close(); toast(`${esc(x.nombre)}: ${EST_MOV[b.dataset.me][0]}`, 'info'); } catch (er) { toast(esc(errorMsg(er)), 'err'); } return; }
       if (e.target.closest('[data-masig]')) { m.close(); modalAsignar(ev, x.regs.map(r => r.id), asig, regs, null, `Dotación del ${x.nombre}`); return; }
       if (e.target.closest('[data-mfil]')) { m.close(); fm = mid; tab = 'personal'; pintarTab(); resumen(); filas(); }
     };
@@ -634,13 +634,13 @@ function vistaPanel(root, eid) {
   }
   async function accionReporte(e) {
     const resp = { por: (st.user.nombre || 'Mesa') };
-    const rv = e.target.closest('[data-rv]'); if (rv) { try { await db.actualizarReporte(eid, rv.dataset.rv, { estado: 'visto', respPor: resp.por }); } catch (er) { toast(errorMsg(er), 'err'); } return true; }
-    const rs = e.target.closest('[data-rs]'); if (rs) { try { await db.actualizarReporte(eid, rs.dataset.rs, { estado: 'resuelto', respPor: resp.por }); } catch (er) { toast(errorMsg(er), 'err'); } return true; }
+    const rv = e.target.closest('[data-rv]'); if (rv) { try { await db.actualizarReporte(eid, rv.dataset.rv, { estado: 'visto', respPor: resp.por }); } catch (er) { toast(esc(errorMsg(er)), 'err'); } return true; }
+    const rs = e.target.closest('[data-rs]'); if (rs) { try { await db.actualizarReporte(eid, rs.dataset.rs, { estado: 'resuelto', respPor: resp.por }); } catch (er) { toast(esc(errorMsg(er)), 'err'); } return true; }
     const rr = e.target.closest('[data-rr]'); if (rr) { modalResponder(eid, reps.find(x => x.id === rr.dataset.rr)); return true; }
     return false;
   }
 
-  const unEv = db.watchEvento(eid, e => { ev = e; todo(); if (e && sessionStorage.getItem('etac_abrir_qr') === eid) { sessionStorage.removeItem('etac_abrir_qr'); modalQR(e); } }, er => toast(errorMsg(er), 'err'));
+  const unEv = db.watchEvento(eid, e => { ev = e; todo(); if (e && sessionStorage.getItem('etac_abrir_qr') === eid) { sessionStorage.removeItem('etac_abrir_qr'); modalQR(e); } }, er => toast(esc(errorMsg(er)), 'err'));
   const unRegs = db.watchRegistros(eid, r => {
     if (!primera) {
       const llegados = r.filter(x => !vistos.has(x.id));
@@ -651,7 +651,7 @@ function vistaPanel(root, eid) {
     }
     r.forEach(x => vistos.add(x.id)); primera = false;
     regs = r; todo();
-  }, er => toast(errorMsg(er), 'err'));
+  }, er => toast(esc(errorMsg(er)), 'err'));
   const unReps = db.watchReportes(eid, r => {
     if (!primeraRep) {
       r.filter(x => !repVistos.has(x.id)).forEach(x => {
@@ -662,8 +662,8 @@ function vistaPanel(root, eid) {
     }
     r.forEach(x => repVistos.add(x.id)); primeraRep = false;
     reps = r; todo();
-  }, er => toast(errorMsg(er), 'err'));
-  const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(errorMsg(er), 'err'));
+  }, er => toast(esc(errorMsg(er)), 'err'));
+  const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(esc(errorMsg(er)), 'err'));
   const unMov = db.watchMovilEstado(eid, m => { movEst = m; if (ev) { resumen(); } }, () => {});
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
   const unEst = db.watchEstadia(eid, e => { est = e; if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
@@ -681,20 +681,20 @@ function vistaPanel(root, eid) {
     if (e.target.closest('[data-bita-toggle]')) { bitaAbierta = !bitaAbierta; localStorage.setItem('etac_bita_abierta', bitaAbierta ? '1' : '0'); pintarBitacora(); return; }
     const fbt = e.target.closest('[data-fbit]'); if (fbt) { fbit = fbt.dataset.fbit; pintarBitacora(); return; }
     if (e.target.closest('[data-bnota]')) { agregarNota(); return; }
-    const bd = e.target.closest('[data-bdel]'); if (bd) { if (await confirmar('¿Borrar esta entrada de la bitácora?', { ok: 'Borrar', peligro: true })) db.borrarBitacora(eid, bd.dataset.bdel).catch(er => toast(errorMsg(er), 'err')); return; }
+    const bd = e.target.closest('[data-bdel]'); if (bd) { if (await confirmar('¿Borrar esta entrada de la bitácora?', { ok: 'Borrar', peligro: true })) db.borrarBitacora(eid, bd.dataset.bdel).catch(er => toast(esc(errorMsg(er)), 'err')); return; }
     const fsb = e.target.closest('[data-fs]'); if (fsb) { fs = fs === fsb.dataset.fs ? '' : fsb.dataset.fs; tab = 'personal'; pintarTab(); resumen(); filas(); return; }
     const cb = e.target.closest('[data-sel]'); if (cb) { cb.checked ? sel.add(cb.dataset.sel) : sel.delete(cb.dataset.sel); filas(); return; }
     if (e.target.closest('[data-limpiar]')) { sel.clear(); filas(); return; }
     const as = e.target.closest('[data-asig]'); if (as) { const ids = as.dataset.asig === 'sel' ? [...sel] : [as.dataset.asig]; modalAsignar(ev, ids, asig, regs, () => { if (as.dataset.asig === 'sel') { sel.clear(); filas(); } }); return; }
     const qu = e.target.closest('[data-quitar]');
-    if (qu) { const ids = [...sel]; if (await confirmar(`¿Quitar el sector y la tarea de ${ids.length} efectivo${ids.length > 1 ? 's' : ''}?`, { ok: 'Quitar', peligro: true })) { try { await db.asignar(eid, ids, {}, st.user.nombre); sel.clear(); filas(); toast('Asignación quitada', 'info'); } catch (er) { toast(errorMsg(er), 'err'); } } return; }
+    if (qu) { const ids = [...sel]; if (await confirmar(`¿Quitar el sector y la tarea de ${ids.length} efectivo${ids.length > 1 ? 's' : ''}?`, { ok: 'Quitar', peligro: true })) { try { await db.asignar(eid, ids, {}, st.user.nombre); sel.clear(); filas(); toast('Asignación quitada', 'info'); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
     const vm = e.target.closest('[data-vermapa]'); if (vm) { tab = 'mapa'; pintarTab(); setTimeout(() => mapa?.enfocar?.(vm.dataset.vermapa), 400); return; }
     if (await accionReporte(e)) return;
     const d = e.target.closest('[data-del]');
     if (d) {
       const r = regs.find(x => x.id === d.dataset.del);
       if (await confirmar(`¿Quitar a ${esc(r?.nombre)} del operativo?`, { ok: 'Quitar', peligro: true })) {
-        try { await db.borrarRegistro(eid, d.dataset.del); toast('Registro quitado', 'info'); } catch (er) { toast(errorMsg(er), 'err'); }
+        try { await db.borrarRegistro(eid, d.dataset.del); toast('Registro quitado', 'info'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
       }
       return;
     }
@@ -721,11 +721,11 @@ function vistaPanel(root, eid) {
         await db.setEstadoEvento(eid, 'cerrado', resumenEvento(evc, regs, reps, asig, guardiaDe, est));
         const nom = esCap() ? 'Capacitación cerrada' : esDes() ? 'Despliegue cerrado' : 'Evento cerrado';
         log('estado', nom); toast(nom, 'info');
-      } catch (er) { toast(errorMsg(er), 'err'); }
+      } catch (er) { toast(esc(errorMsg(er)), 'err'); }
     }
     if (a === 'borrar') { modalBorrarEvento(ev, regs, reps, asig); return; }
     if (a === 'reabrir' && await confirmar('¿Reabrir el evento para aceptar registros?', { ok: 'Reabrir' })) {
-      try { await db.setEstadoEvento(eid, 'abierto'); log('estado', 'Evento reabierto'); } catch (er) { toast(errorMsg(er), 'err'); }
+      try { await db.setEstadoEvento(eid, 'abierto'); log('estado', 'Evento reabierto'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
     }
   };
   return {
@@ -783,7 +783,7 @@ function modalResponder(eid, r) {
     if (e.target.closest('#rok')) {
       const txt = $('#rtx', m.el).value.trim(); if (!txt) return;
       try { await db.actualizarReporte(eid, r.id, { respuesta: txt, respPor: st.user.nombre || 'Mesa de Comando', estado: $('#rres', m.el).checked ? 'resuelto' : (r.estado === 'nuevo' ? 'visto' : r.estado) }); toast('Respuesta enviada'); m.close(); }
-      catch (er) { toast(errorMsg(er), 'err'); }
+      catch (er) { toast(esc(errorMsg(er)), 'err'); }
     }
   };
 }
@@ -1139,7 +1139,7 @@ function vistaPadron(root, param) {
     if (bo) {
       const p = st.pmap[bo.dataset.bo];
       if (await confirmar(`¿Eliminar a ${esc(p.nombre)} del padrón?`, { ok: 'Eliminar', peligro: true })) {
-        try { await db.deletePersona(p.id); toast('Eliminado del padrón', 'info'); } catch (er) { toast(errorMsg(er), 'err'); }
+        try { await db.deletePersona(p.id); toast('Eliminado del padrón', 'info'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
       }
     }
   };
@@ -1180,9 +1180,9 @@ function vistaMoviles(root) {
     if (a === 'plantilla') plantillaMoviles();
     const ed = e.target.closest('[data-med]'); if (ed) modalMovilPadron(st.mmap[ed.dataset.med]);
     const es = e.target.closest('[data-mest]');
-    if (es) { const m = st.mmap[es.dataset.mest]; try { await db.saveMovil({ ...m, estado: m.estado === 'fuera_servicio' ? 'en_servicio' : 'fuera_servicio' }); } catch (er) { toast(errorMsg(er), 'err'); } }
+    if (es) { const m = st.mmap[es.dataset.mest]; try { await db.saveMovil({ ...m, estado: m.estado === 'fuera_servicio' ? 'en_servicio' : 'fuera_servicio' }); } catch (er) { toast(esc(errorMsg(er)), 'err'); } }
     const bo = e.target.closest('[data-mbo]');
-    if (bo) { const m = st.mmap[bo.dataset.mbo]; if (await confirmar(`¿Eliminar el ${esc(m.nombre)}?`, { ok: 'Eliminar', peligro: true })) { try { await db.deleteMovil(m.id); toast('Móvil eliminado', 'info'); } catch (er) { toast(errorMsg(er), 'err'); } } }
+    if (bo) { const m = st.mmap[bo.dataset.mbo]; if (await confirmar(`¿Eliminar el ${esc(m.nombre)}?`, { ok: 'Eliminar', peligro: true })) { try { await db.deleteMovil(m.id); toast('Móvil eliminado', 'info'); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } }
   };
   pintar();
   return { update() { pintar(); } };
@@ -1215,7 +1215,7 @@ async function plantillaMoviles() {
 }
 async function importarMovilesArchivo(file, baseDef) {
   let filas;
-  try { filas = await leerArchivo(file); } catch (er) { return toast('No se pudo leer el archivo: ' + errorMsg(er), 'err'); }
+  try { filas = await leerArchivo(file); } catch (er) { return toast('No se pudo leer el archivo: ' + esc(errorMsg(er)), 'err'); }
   if (!filas?.length) return toast('El archivo está vacío.', 'err');
   const cab = filas[0].map(c => norm(String(c)));
   const ix = k => cab.findIndex(c => c.includes(k));
@@ -1234,9 +1234,9 @@ async function importarMovilesArchivo(file, baseDef) {
     const estado = iE >= 0 && /fuera/i.test(String(f[iE] || '')) ? 'fuera_servicio' : 'en_servicio';
     nuevos.push({ id: ex?.id, nombre, baseId, tipo, estado, patente: iP >= 0 ? String(f[iP] || '').trim().toUpperCase() : (ex?.patente || '') });
   });
-  if (!nuevos.length) return toast(errores[0] || 'No se encontraron móviles en el archivo.', 'err');
+  if (!nuevos.length) return toast(esc(errores[0]) || 'No se encontraron móviles en el archivo.', 'err');
   if (!await confirmar(`Se van a cargar o actualizar <b>${nuevos.length}</b> móviles.${errores.length ? `<div class="small mt8" style="color:#fca5a5">${errores.slice(0, 5).map(esc).join('<br>')}</div>` : ''}`, { ok: 'Importar' })) return;
-  try { await db.importarMoviles(nuevos); toast(`${nuevos.length} móviles importados`); } catch (er) { toast(errorMsg(er), 'err'); }
+  try { await db.importarMoviles(nuevos); toast(`${nuevos.length} móviles importados`); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
 }
 
 function opcionesBase(sel) {
@@ -1321,7 +1321,7 @@ function buscadorBase() {
 }
 
 async function importar(file) {
-  let filasX; try { filasX = await leerArchivo(file); } catch (e) { return toast(e.message, 'err'); }
+  let filasX; try { filasX = await leerArchivo(file); } catch (e) { return toast(esc(e.message), 'err'); }
   const hi = filasX.findIndex(r => r.some(c => norm(c).startsWith('dni')));
   if (hi < 0) return toast('No encontré la columna “DNI”. Usá la plantilla.', 'err');
   const h = filasX[hi].map(norm);
@@ -1391,7 +1391,7 @@ async function importar(file) {
       validos.forEach(p => { if (!p.baseId) p.baseId = nuevasBases[norm(p.baseTxt)]; });
       await db.importarPadron(validos.map(({ id, dni, nombre, baseId, guardia, cargo }) => ({ id, dni, nombre, baseId, guardia, cargo })), n => $('#iprog', m.el).textContent = `Guardando… ${n} de ${validos.length}`);
       toast(`Padrón importado: ${validos.length} efectivos`); m.close();
-    } catch (er) { toast(errorMsg(er), 'err'); e.target.disabled = false; }
+    } catch (er) { toast(esc(errorMsg(er)), 'err'); e.target.disabled = false; }
   };
 }
 
@@ -1446,17 +1446,17 @@ function vistaConfig(root) {
     if (c === 'user') modalUsuario();
     if (c === 'preset') {
       const faltan = BASES_ETAC.filter(n => !st.bases.some(b => norm(b.nombre) === norm(n)));
-      try { for (const n of faltan) await db.saveBase({ nombre: n }); toast(`${faltan.length} bases cargadas`); } catch (er) { toast(errorMsg(er), 'err'); }
+      try { for (const n of faltan) await db.saveBase({ nombre: n }); toast(`${faltan.length} bases cargadas`); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
     }
-    if (c === 'sync') { try { await db.reconstruirPublico(st.padron); toast(`Padrón sincronizado (${st.padron.length} efectivos)`); } catch (er) { toast(errorMsg(er), 'err'); } }
+    if (c === 'sync') { try { await db.reconstruirPublico(st.padron); toast(`Padrón sincronizado (${st.padron.length} efectivos)`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } }
     const tu = e.target.closest('[data-turno]');
-    if (tu) { try { await db.saveConfig({ turnoRef: { fecha: isoDia(diaTurno()), guardia: tu.dataset.turno } }); toast(`Guardia ${tu.dataset.turno} de turno hoy`); } catch (er) { toast(errorMsg(er), 'err'); } }
+    if (tu) { try { await db.saveConfig({ turnoRef: { fecha: isoDia(diaTurno()), guardia: tu.dataset.turno } }); toast(`Guardia ${tu.dataset.turno} de turno hoy`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } }
     const eb = e.target.closest('[data-eb]'); if (eb) modalBase(st.bases.find(b => b.id === eb.dataset.eb));
     const bb = e.target.closest('[data-bb]');
-    if (bb && await confirmar('¿Eliminar esta base?', { ok: 'Eliminar', peligro: true })) { try { await db.deleteBase(bb.dataset.bb); } catch (er) { toast(errorMsg(er), 'err'); } }
+    if (bb && await confirmar('¿Eliminar esta base?', { ok: 'Eliminar', peligro: true })) { try { await db.deleteBase(bb.dataset.bb); } catch (er) { toast(esc(errorMsg(er)), 'err'); } }
     const eu = e.target.closest('[data-eu]'); if (eu) modalUsuario(st.usuarios.find(u => u.id === eu.dataset.eu));
     const pc = e.target.closest('[data-pc]'); if (pc) { const p = st.previstos.find(x => x.id === pc.dataset.pc); modalUsuario(null, p); }
-    const pd = e.target.closest('[data-pd]'); if (pd) { try { await db.deletePrevisto(pd.dataset.pd); } catch (er) { toast(errorMsg(er), 'err'); } }
+    const pd = e.target.closest('[data-pd]'); if (pd) { try { await db.deletePrevisto(pd.dataset.pd); } catch (er) { toast(esc(errorMsg(er)), 'err'); } }
   };
   pintar();
   return { update: pintar };
@@ -1472,7 +1472,7 @@ function rolDesdeTexto(t) {
   return '';
 }
 async function importarPrevistos(file) {
-  let f; try { f = await leerArchivo(file); } catch (e) { return toast(e.message, 'err'); }
+  let f; try { f = await leerArchivo(file); } catch (e) { return toast(esc(e.message), 'err'); }
   const hi = f.findIndex(r => r.some(c => norm(c).startsWith('nombre'))); if (hi < 0) return toast('Falta la columna “Nombre”.', 'err');
   const h = f[hi].map(norm); const iN = h.findIndex(x => x.startsWith('nombre') || x.startsWith('apellido')), iR = h.findIndex(x => x.startsWith('rol') || x.startsWith('cargo')), iB = h.findIndex(x => x.startsWith('base')), iG = h.findIndex(x => x.startsWith('guardia'));
   const buscarBase = buscadorBase(); const items = [], err = [];
@@ -1483,8 +1483,8 @@ async function importarPrevistos(file) {
     if (!ROLES_GLOBALES.includes(rol) && !b) { err.push(`Fila ${i + 1}: ${nombre} — base “${r[iB] || ''}” no encontrada (cargá las bases primero)`); continue; }
     items.push({ nombre, rol, baseId: b?.id || null, baseNombre: b?.nombre || '', guardia: rol === 'jefe_guardia' ? guardia : '' });
   }
-  if (!items.length) return toast(err[0] || 'No hay filas válidas', 'err');
-  try { await db.importarPrevistos(items); toast(`${items.length} autoridades en la lista${err.length ? ` · ${err.length} con error` : ''}`, err.length ? 'info' : 'ok'); if (err.length) console.warn(err); } catch (er) { toast(errorMsg(er), 'err'); }
+  if (!items.length) return toast(esc(err[0]) || 'No hay filas válidas', 'err');
+  try { await db.importarPrevistos(items); toast(`${items.length} autoridades en la lista${err.length ? ` · ${err.length} con error` : ''}`, err.length ? 'info' : 'ok'); if (err.length) console.warn(err); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
 }
 function modalBase(b) {
   const m = modal(`<h2>${b ? 'Renombrar base' : 'Nueva base'}</h2><label class="field"><span class="label">Nombre</span><input class="input" id="bn" value="${esc(b?.nombre || '')}" placeholder="Ej: Capilla del Monte"></label>
