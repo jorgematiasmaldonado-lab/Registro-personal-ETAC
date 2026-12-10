@@ -96,6 +96,13 @@ service cloud.firestore {
         allow delete: if isStaff();
       }
 
+      // Capas del mapa (recorridos KML/GPX, zonas y ubicaciones): sólo la Mesa
+      match /capas/{cid} {
+        allow read, delete: if isStaff();
+        allow create: if isStaff() && request.resource.data.geom is string && request.resource.data.geom.size() < 900000;
+        allow update: if false;
+      }
+
       // Efectivos que se registraron sin figurar en el padrón: su DNI, sólo para la Mesa
       match /sinPadron/{pid} {
         allow read, delete: if isStaff();

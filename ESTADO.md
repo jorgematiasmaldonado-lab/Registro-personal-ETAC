@@ -14,11 +14,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Primer uso real de la app en un operativo (búsqueda en el río).
-- Ahora se pueden borrar reportes de campo de prueba, desde el panel.
-- Lo pueden hacer sólo el Administrador, el Director y el Sub Director, y queda anotado en la bitácora.
-- La Mesa puede agregar un móvil y pasar efectivos a ese móvil, con su chofer.
-- Versión de la app etac-v16.
+- El mapa ahora acepta archivos KML, KMZ y GPX con recorridos, zonas y puntos.
+- Se pueden pegar ubicaciones de WhatsApp: la app las encuentra con quién y a qué hora las mandó.
+- Cada capa tiene tipo, efectivo opcional, y se puede ocultar, centrar o borrar.
+- Sirve para búsquedas, incendios forestales y eventos. Sólo lo ve y lo carga la Mesa.
+- El informe y el Excel suman los recorridos con sus kilómetros y los puntos cargados.
+- Versión de la app etac-v18.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -41,6 +42,9 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Informe ejecutivo por evento.
 - [x] Estadísticas por base y por efectivo.
 - [x] Despliegues con recambio, días y parte diario.
+- [x] Capas del mapa: KML, KMZ, GPX y ubicaciones de WhatsApp.
+- [ ] Publicar las reglas con la parte de capas del mapa.
+- [ ] Probar la carga de un recorrido real de un celular.
 - [ ] Publicar las reglas nuevas de Firebase.
 - [ ] Limitar la clave de Firebase al dominio de la app en Google Cloud y cerrar el aviso de GitHub.
 - [ ] Decidir cómo proteger mejor los DNI del padrón (ver problemas conocidos).
@@ -50,12 +54,14 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 ## Problemas conocidos
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
 - Hasta publicar las reglas nuevas, el registro con móvil da error en Firebase.
+- Hasta publicar las reglas nuevas, agregar capas al mapa da error de permisos.
 - Los eventos viejos se recalculan la primera vez que se abren las estadísticas.
 - El identificador de cada efectivo sale del DNI con un texto fijo que viaja en la página.
 - Cualquiera que entre como anónimo puede leer el padrón y, probando números, adivinar los DNI.
 - Esconder ese texto no alcanza: la página lo necesita. Hay que cambiar el método y reconvertir el padrón.
 
 ## Próximos pasos
+- Publicar las reglas nuevas, con la parte de capas del mapa.
 - Publicar las reglas nuevas en Firebase.
 - Importar la planilla de móviles de Punilla.
 - Probar una capacitación real y un operativo con móviles.

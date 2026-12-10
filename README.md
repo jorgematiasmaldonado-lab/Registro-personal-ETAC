@@ -58,6 +58,14 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Capas del mapa (KML, KMZ, GPX y ubicaciones de WhatsApp)
+En la pestaña **Mapa**, el botón **Agregar al mapa** (sólo la Mesa) permite cargar:
+- **Archivos KML, KMZ o GPX** (Google Earth, Wikiloc, OsmAnd, apps de rastreo): recorridos con sus km y horario, zonas y puntos.
+- **Una ubicación**: se pega el link de Google Maps que llegó por WhatsApp o las coordenadas.
+- **Pegar de WhatsApp**: se pegan los mensajes del grupo (o el chat exportado) y la app encuentra todas las ubicaciones, con quién las mandó y a qué hora. Si el nombre coincide con un efectivo registrado, lo sugiere.
+
+Cada capa lleva un tipo (recorrido, zona trabajada, último avistamiento, hallazgo, peligro, foco de fuego, punto de agua, acceso u otro escrito a mano) y, si se quiere, el efectivo que la hizo. Sirve para búsquedas, incendios forestales o eventos. Se puede mostrar u ocultar, centrar y borrar. El informe ejecutivo suma **Recorridos y puntos cargados en el mapa** (km por efectivo) y el Excel una hoja **Mapa**. Los recorridos largos se simplifican solos para que no pesen.
+
 ## Efectivos que no figuran en el padrón
 Si alguien no aparece al buscar, toca **“No figuro en la lista · registrarme igual”** y completa DNI, apellido y nombre, base y guardia (opcional). También se puede agregar así a un compañero desde el paso de compañeros. En el panel aparece con la marca **SIN PADRÓN**; tocándola, el jefe de esa base (o la Dirección) lo suma al padrón con un toque. El DNI queda en `eventos/{codigo}/sinPadron`, visible sólo para la Mesa.
 
@@ -149,6 +157,8 @@ eventos/{codigo}           categoria (operativo|capacitacion|despliegue), tipo, 
   estadia/{pid}            periodos [{salida, regreso}] (sólo despliegues)
   sinPadron/{pid}          dni, nombre, baseId, guardia, hora (sólo la Mesa)
   bitacora/{id}            tipo, texto, por, hora
+  capas/{id}               tipo, tipoTxt, nombre, color, efectivo {pid, nombre}, geom (texto JSON), km,
+                           desde, hasta, origen (kml|kmz|gpx|ubicacion|whatsapp), enviadoPor, por, hora (sólo la Mesa)
   asignaciones/{pid}       sector, tarea, det, por, hora
   reportes/{id}            uid, autorId, autorNombre, autorBaseId, tipo, triage, pacientes,
                            texto, lugar, geo, hora, estado, respuesta, respPor, respHora

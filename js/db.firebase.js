@@ -150,7 +150,7 @@ export const setWhatsappEvento = (id, whatsapp) => updateDoc(doc(fs, 'eventos', 
 // Borra el evento con todos sus registros, reportes y asignaciones (sólo Administrador)
 export async function borrarEvento(eid, progreso) {
   let total = 0;
-  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia']) {
+  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia', 'sinPadron', 'capas']) {
     const snap = await getDocs(collection(fs, 'eventos', eid, sub));
     for (let i = 0; i < snap.docs.length; i += 400) {
       const b = writeBatch(fs);
@@ -273,3 +273,8 @@ export async function setEstadias(eid, lista, por) {
     await b.commit();
   }
 }
+
+/* ---------- capas del mapa (recorridos KML/GPX y ubicaciones) · sólo la Mesa ---------- */
+export const watchCapas = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'capas'), s => cb(s.docs.map(d => { const r = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...r, hora: fecha(r.hora) || new Date() }; })), logErr(onErr));
+export const addCapa = (eid, c) => setDoc(doc(collection(fs, 'eventos', eid, 'capas')), { ...c, hora: serverTimestamp() });
+export const borrarCapa = (eid, id) => deleteDoc(doc(fs, 'eventos', eid, 'capas', id));

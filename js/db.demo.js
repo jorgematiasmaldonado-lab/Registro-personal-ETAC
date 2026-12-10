@@ -203,7 +203,7 @@ export async function crearEvento(d) {
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
 export async function setWhatsappEvento(id, whatsapp) { S.eventos[id].whatsapp = whatsapp; cambio(); }
-export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; if (S.estadia) delete S.estadia[eid]; cambio(); }
+export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; if (S.estadia) delete S.estadia[eid]; if (S.capas) delete S.capas[eid]; cambio(); }
 export async function setEstadoEvento(id, estado, resumen) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }, resumen ? { resumen } : {}); cambio(); }
 export async function setResumenEvento(id, resumen) { S.eventos[id].resumen = resumen; cambio(); }
 export async function editarEvento(id, data) { Object.assign(S.eventos[id], data); cambio(); }
@@ -297,3 +297,8 @@ export async function setEstadias(eid, lista, por) {
   await demora(); S.estadia = S.estadia || {}; const m = S.estadia[eid] = S.estadia[eid] || {};
   lista.forEach(x => { m[x.pid] = { periodos: x.periodos, por: por || '', hora: new Date().toISOString() }; }); cambio();
 }
+
+/* ---------- capas del mapa ---------- */
+export const watchCapas = (eid, cb) => sub(() => cb(Object.entries((S.capas || {})[eid] || {}).map(([id, c]) => ({ id, ...c, hora: fecha(c.hora) }))));
+export async function addCapa(eid, c) { await demora(); S.capas = S.capas || {}; (S.capas[eid] = S.capas[eid] || {})['c' + uid()] = { ...JSON.parse(JSON.stringify(c)), hora: new Date().toISOString() }; cambio(); }
+export async function borrarCapa(eid, id) { delete S.capas[eid][id]; cambio(); }

@@ -13,6 +13,7 @@ import {
 import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
 import { vistaEstadisticas, fichaEfectivo } from './estadisticas.js';
+import { modalAgregarCapa, dibujarCapas, tipoCapa, featsDe } from './capas.js';
 
 registrarSW();
 
@@ -321,6 +322,7 @@ function leerResponsable(el) {
 function vistaPanel(root, eid) {
   let regsRaw = [];
   let ev = undefined, regs = [], reps = [], asig = {}, movEst = {}, bita = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', fm = '', tab = 'personal', frep = 'abiertos';
+  let capas = [], capasOcultas = new Set(), capasAbierta = true;
   let fbit = 'todo', bitaAbierta = localStorage.getItem('etac_bita_abierta') === '1';
   let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá, reg = regresaron)
   const sel = new Set(); let mapa = null;
@@ -406,6 +408,7 @@ function vistaPanel(root, eid) {
         </div>
         <div id="tmapa" class="hide" style="position:relative">
           <div class="row wrap small" style="padding:10px 16px;gap:12px;border-bottom:1px solid var(--b)" id="mleyenda"></div>
+          <div id="mcapas" style="padding:10px 16px;border-bottom:1px solid var(--b)"></div>
           <div id="mapa" style="height:calc(100vh - 250px);min-height:420px;background:#111"></div>
           <div id="mvacio" class="hide card pad small" style="position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:500;text-align:center;max-width:320px"></div>
         </div>
@@ -609,6 +612,21 @@ function vistaPanel(root, eid) {
     };
   }
 
+  /* ---------- CAPAS DEL MAPA (recorridos, zonas y ubicaciones) ---------- */
+  function pintarCapas() {
+    const box = $('#mcapas'); if (!box) return;
+    if (mapa?.capas) mapa.capas(capas, capasOcultas);
+    const puede = puedeEv(ev);
+    box.innerHTML = `<div class="row wrap" style="gap:10px"><b class="small">Capas del mapa</b><span class="xs muted">${capas.length ? `${capas.length} · ${String(Math.round(capas.reduce((s, c) => s + (c.km || 0), 0) * 100) / 100).replace('.', ',')} km recorridos` : 'Recorridos KML/GPX, zonas y ubicaciones de WhatsApp'}</span>
+        ${capas.length ? `<button class="xs muted" data-capt style="text-decoration:underline">${capasAbierta ? 'ocultar lista' : 'ver lista'}</button>` : ''}
+        ${puede ? `<button class="btn ghost sm right" data-capadd>${ic.plus(15)} Agregar al mapa</button>` : ''}</div>
+      ${capasAbierta && capas.length ? `<div class="mt8" style="display:flex;flex-direction:column;gap:4px;max-height:190px;overflow:auto">${capas.map(cp => { const tp = tipoCapa(cp.tipo, cp.tipoTxt); const off = capasOcultas.has(cp.id); return `<div class="row" style="gap:10px;padding:5px 0;${off ? 'opacity:.45' : ''}">
+          <input type="checkbox" data-capv="${cp.id}" ${off ? '' : 'checked'} title="Mostrar u ocultar" style="width:18px;height:18px">
+          <span style="width:12px;height:12px;border-radius:3px;background:${cp.color || tp.c};flex:none"></span>
+          <button class="grow small" data-capz="${cp.id}" style="text-align:left;min-width:0"><b>${esc(cp.nombre)}</b> <span class="xs muted">${esc(cp.tipoTxt || tp.t)}${cp.km ? ' · ' + String(cp.km).replace('.', ',') + ' km' : ''}${cp.efectivo ? ' · ' + esc(cp.efectivo.nombre) : cp.enviadoPor ? ' · ' + esc(cp.enviadoPor) : ''}${cp.desde ? ' · ' + hora(new Date(cp.desde)) : ''}</span></button>
+          ${puede ? `<button class="iconbtn" data-capdel="${cp.id}" title="Borrar" style="width:30px;height:30px">${ic.trash(14)}</button>` : ''}</div>`; }).join('')}</div>` : ''}`;
+  }
+
   /* ---------- La Mesa agrega un móvil y le pone dotación y chofer ---------- */
   function modalMovilMesa(preSel) {
     const pre = new Set(preSel);
@@ -743,9 +761,9 @@ function vistaPanel(root, eid) {
 
   /* ---------- MAPA ---------- */
   async function abrirMapa() {
-    if (mapa) { mapa.L && mapa.m.invalidateSize(); mapa.pintar(reps); mapa.puntos?.(asig, regs); return; }
+    if (mapa) { mapa.L && mapa.m.invalidateSize(); mapa.pintar(reps); mapa.puntos?.(asig, regs); mapa.capas?.(capas, capasOcultas); pintarCapas(); return; }
     mapa = { pintar() {} };
-    try { mapa = await crearMapa($('#mapa'), $('#mleyenda'), $('#mvacio'), accionReporte); mapa.pintar(reps, true); mapa.puntos(asig, regs); }
+    try { mapa = await crearMapa($('#mapa'), $('#mleyenda'), $('#mvacio'), accionReporte); mapa.pintar(reps, true); mapa.puntos(asig, regs); mapa.capas(capas, capasOcultas, true); pintarCapas(); }
     catch (er) { console.error(er); mapa = null; $('#mapa').innerHTML = '<div class="muted" style="padding:30px;text-align:center">No se pudo cargar el mapa.</div>'; }
   }
   async function accionReporte(e) {
@@ -791,6 +809,7 @@ function vistaPanel(root, eid) {
   const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(esc(errorMsg(er)), 'err'));
   const unMov = db.watchMovilEstado(eid, m => { movEst = m; regs = aplicarMoviles(regsRaw, movEst); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
+  const unCap = db.watchCapas(eid, c => { capas = c.sort((a, b) => (a.hora || 0) - (b.hora || 0)); pintarCapas(); }, () => {});
   const unSp = db.watchSinPadron(eid, m => { sp = m; Object.entries(m).forEach(([id, x]) => { if (x.dni) { st.dniSinPadron[id] = x.dni; if (!st.dni[id]) st.dni[id] = x.dni; } }); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unEst = db.watchEstadia(eid, e => { est = e; if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const tick = setInterval(() => { if ($('#rows')) { filas(); resumen(); } }, 30000);
@@ -801,6 +820,11 @@ function vistaPanel(root, eid) {
     const g = e.target.closest('[data-fg]'); if (g) { const v = g.dataset.fg === '-' ? '' : g.dataset.fg; fg = fg === v ? '' : v; resumen(); filas(); return; }
     const fr = e.target.closest('[data-fr]'); if (fr) { frep = fr.dataset.fr; reportes(); return; }
     if (e.target.closest('[data-sinpad]')) { modalSinPadron(); return; }
+    if (e.target.closest('[data-capadd]')) { modalAgregarCapa({ st, db, eid, regs, capas, por, log, baseNombre }); return; }
+    if (e.target.closest('[data-capt]')) { capasAbierta = !capasAbierta; pintarCapas(); return; }
+    const cv = e.target.closest('[data-capv]'); if (cv) { cv.checked ? capasOcultas.delete(cv.dataset.capv) : capasOcultas.add(cv.dataset.capv); pintarCapas(); return; }
+    const cz = e.target.closest('[data-capz]'); if (cz) { const cp = capas.find(x => x.id === cz.dataset.capz); if (cp && mapa?.enfocarCapa) { capasOcultas.delete(cp.id); pintarCapas(); mapa.enfocarCapa(cp); } return; }
+    const cd = e.target.closest('[data-capdel]'); if (cd) { const cp = capas.find(x => x.id === cd.dataset.capdel); if (cp && await confirmar(`¿Borrar <b>${esc(cp.nombre)}</b> del mapa?`, { ok: 'Borrar', peligro: true })) { try { await db.borrarCapa(eid, cp.id); log('mapa', `Se borró del mapa: ${cp.nombre}`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
     const mm = e.target.closest('[data-movmesa]'); if (mm) { modalMovilMesa(mm.dataset.movmesa === 'sel' ? [...sel] : []); return; }
     const feb = e.target.closest('[data-fe]'); if (feb) { fe = feb.dataset.fe; sel.clear(); resumen(); filas(); return; }
     const fch = e.target.closest('[data-fechas]'); if (fch) { modalFechas(fch.dataset.fechas === 'sel' ? [...sel] : [fch.dataset.fechas]); return; }
@@ -832,14 +856,14 @@ function vistaPanel(root, eid) {
     if (a === 'manual') modalRegistroManual(ev, () => regs);
     if (a === 'simular') db.simularLlegada(eid);
     if (a === 'simrep') db.simularReporte(eid);
-    const extra = { movEst, est, bitacora: itemsBitacora(ev, regs, reps, bita) };
+    const extra = { movEst, est, capas, bitacora: itemsBitacora(ev, regs, reps, bita) };
     if (a === 'recambio') modalRecambio();
     if (a === 'citar') modalCitacion(ev);
     if (a === 'resp') modalResponsable();
     if (a === 'partediario') informes.modalParteDiario(ctx(), ev, { regs, reps, est, bitacora: extra.bitacora });
     if (a === 'excel') exportarEvento(ev, regs, reps, asig, extra);
     if (a === 'print') imprimirEvento(ev, regs, reps, asig);
-    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, est, bitacora: extra.bitacora, dotaciones: dotaciones() });
+    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, est, capas, bitacora: extra.bitacora, dotaciones: dotaciones() });
     if (a === 'asistencia') informes.imprimirAsistencia(ctx(), ev, regs);
     if (a === 'constancias') informes.modalConstancias(ctx(), ev, regs);
     if (a === 'editcap') modalEditarCapacitacion(ev);
@@ -859,7 +883,7 @@ function vistaPanel(root, eid) {
   };
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', 'moviles', '*'].includes(kind)) todo(); },
-    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); clearInterval(tick); mapa?.m?.remove(); },
+    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); unCap(); clearInterval(tick); mapa?.m?.remove(); },
   };
 }
 
@@ -990,7 +1014,7 @@ function modalAsignar(ev, ids, asig, regs, alTerminar, titulo) {
 
 /* ---------- BITÁCORA: entradas automáticas + anotadas ---------- */
 // Devuelve una lista ordenada por hora: {hora, tipo, color, html, texto, por, id?}
-const COLOR_BITA = { evento: '#e3241b', llegada: '#22c55e', reporte: '#f59e0b', respuesta: '#60a5fa', asignacion: '#a78bfa', movil: '#38bdf8', nota: '#f4f4f5', estado: '#e3241b' };
+const COLOR_BITA = { mapa: '#38bdf8', evento: '#e3241b', llegada: '#22c55e', reporte: '#f59e0b', respuesta: '#60a5fa', asignacion: '#a78bfa', movil: '#38bdf8', nota: '#f4f4f5', estado: '#e3241b' };
 function itemsBitacora(ev, regs, reps, bita) {
   if (!ev) return [];
   const it = [];
@@ -1100,6 +1124,14 @@ async function crearMapa(el, leyenda, vacio, accion) {
     if (reabrir && marcas[reabrir]) marcas[reabrir].openPopup();
   }
   function enfocar(id) { const mk = marcas[id]; if (!mk) return; m.setView(mk.getLatLng(), Math.max(m.getZoom(), 16)); mk.openPopup(); }
+  // Capas cargadas por la Mesa (KML/GPX, zonas, ubicaciones de WhatsApp)
+  const capaC = L.layerGroup().addTo(m); let capasPts = [];
+  function capas(lista = [], ocultas = new Set(), ajustarVista = false) {
+    capasPts = dibujarCapas(L, capaC, lista, ocultas);
+    if (capasPts.length) vacio.classList.add('hide');
+    if (ajustarVista && capasPts.length && !ultimos.some(r => r.geo)) m.fitBounds(L.latLngBounds(capasPts).pad(0.2), { maxZoom: 16 });
+  }
+  function enfocarCapa(cp) { const pts = []; featsDe(cp).forEach(f => pts.push(...f.c)); if (pts.length === 1) m.setView(pts[0], 16); else if (pts.length) m.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 17 }); }
   // Puntos de trabajo asignados por la Mesa
   const capaP = L.layerGroup().addTo(m);
   function puntos(asig = {}, regs = []) {
@@ -1112,7 +1144,7 @@ async function crearMapa(el, leyenda, vacio, accion) {
     if (Object.keys(g).length) vacio.classList.add('hide');
   }
   setTimeout(() => m.invalidateSize(), 50);
-  return { L, m, pintar, enfocar, puntos };
+  return { L, m, pintar, enfocar, puntos, capas, enfocarCapa };
 }
 
 /* ---------- QR ---------- */
@@ -1223,6 +1255,12 @@ async function exportarEvento(ev, regs, reps = [], asig = {}, extra = {}) {
       const ws4 = X.utils.aoa_to_sheet([['Móvil', 'Tipo', 'Estado en el operativo', 'Chofer', 'Dotación', 'Integrantes'], ...Object.entries(dm).map(([id, d]) => [d.n, st.mmap[id]?.tipo || '', ({ operativo: 'Operativo', fuera_servicio: 'Fuera de servicio', en_base: 'Volvió a base' })[extra.movEst?.[id]?.estado || 'operativo'], d.ch, d.dot.length, d.dot.join(', ')])]);
       ws4['!cols'] = [{ wch: 14 }, { wch: 8 }, { wch: 20 }, { wch: 28 }, { wch: 9 }, { wch: 90 }];
       X.utils.book_append_sheet(wb, ws4, 'Móviles');
+    }
+    if (extra.capas?.length) {
+      const filasC = extra.capas.map(cp => { const f = featsDe(cp); const p = f.find(x => x.t === 'punto'); return [tipoCapa(cp.tipo, cp.tipoTxt).t === 'Otro' && cp.tipoTxt ? cp.tipoTxt : tipoCapa(cp.tipo, cp.tipoTxt).t, cp.nombre, cp.efectivo?.nombre || cp.enviadoPor || '', cp.km || '', cp.desde ? fechaHora(new Date(cp.desde)) : '', cp.hasta ? fechaHora(new Date(cp.hasta)) : '', p ? `${p.c[0][0]}, ${p.c[0][1]}` : '', (cp.origen || '').toUpperCase()]; });
+      const wsc = X.utils.aoa_to_sheet([['Tipo', 'Nombre', 'Efectivo / enviado por', 'Km', 'Desde', 'Hasta', 'Coordenadas', 'Origen'], ...filasC]);
+      wsc['!cols'] = [{ wch: 24 }, { wch: 36 }, { wch: 28 }, { wch: 7 }, { wch: 16 }, { wch: 16 }, { wch: 24 }, { wch: 10 }];
+      X.utils.book_append_sheet(wb, wsc, 'Mapa');
     }
     if (des) {
       const hasta = ev.cierre || new Date();

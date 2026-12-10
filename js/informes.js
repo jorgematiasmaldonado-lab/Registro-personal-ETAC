@@ -2,6 +2,7 @@
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import { $, $$, esc, fmtDni, hora, fecha, fechaHora, modal, toast, rolNombre, tipoRep, triageDe, TRIAGE, TIPOS_REPORTE, isoDia, fmtDia, diasEntre, etiquetaInst, fmtCoord, diasDe, periodosDe, relevoDe, enDespliegue } from './util.js';
 import { resumenEvento } from './resumen.js';
+import { tipoCapa, featsDe } from './capas.js';
 
 const AZUL = '#0b2a5b', AZUL2 = '#1d4ed8', CELESTE = '#e8f0fe';
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -93,7 +94,7 @@ export function modalInforme(c, ev, datos) {
   };
 }
 
-function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, bitacora, dotaciones }, op) {
+function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], bitacora, dotaciones }, op) {
   const { st, baseNombre } = c;
   const guardiaDe = id => st.pmap[id]?.guardia || '';
   const R = resumenEvento(ev, regs, reps, asig, guardiaDe, est);
@@ -164,6 +165,14 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, bitacora, dota
     ${nrep ? `<div class="cols avoid"><div><h3>Reportes de campo</h3><table><thead><tr><th>Tipo</th><th>Cant.</th></tr></thead><tbody>${tRep}</tbody></table></div>
       <div><h3>Pacientes por triage</h3><table><thead><tr><th>Triage</th><th>Pac.</th></tr></thead><tbody>${tTri || '<tr><td colspan="2">Sin pacientes</td></tr>'}</tbody></table></div></div>` : ''}
     ${destacados.length ? `<div class="avoid"><h3>Reportes destacados</h3><table><thead><tr><th>Hora</th><th>Tipo</th><th>Efectivo</th><th>Detalle</th><th>Resolución</th></tr></thead><tbody>${destacados.map(r => `<tr><td>${hora(r.hora)}</td><td>${esc(tipoRep(r.tipo).t)}${triageDe(r.triage) ? ' · ' + triageDe(r.triage).t : ''}</td><td>${esc(r.autorNombre)}</td><td>${esc(r.texto)}${r.lugar ? ' — ' + esc(r.lugar) : ''}</td><td>${r.estado === 'resuelto' ? 'Resuelto' : 'Pendiente'}${r.respuesta ? ': ' + esc(r.respuesta) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${capas.length ? (() => {
+      const rec = capas.filter(cp => cp.km); const pts = capas.filter(cp => !cp.km);
+      const porEf = {}; rec.forEach(cp => { const k = cp.efectivo?.nombre || 'Sin indicar'; porEf[k] = (porEf[k] || 0) + cp.km; });
+      return `<div class="avoid"><h3>Recorridos y puntos cargados en el mapa</h3>
+        ${rec.length ? `<table><thead><tr><th>Recorrido</th><th>Efectivo</th><th>Horario</th><th>Km</th></tr></thead><tbody>${rec.map(cp => `<tr><td><b>${esc(cp.nombre)}</b> <span style="color:#555">· ${esc(cp.tipoTxt || tipoCapa(cp.tipo).t)}</span></td><td>${esc(cp.efectivo?.nombre || '—')}</td><td>${cp.desde ? hora(new Date(cp.desde)) + (cp.hasta ? '–' + hora(new Date(cp.hasta)) : '') : '—'}</td><td style="text-align:right">${String(cp.km).replace('.', ',')}</td></tr>`).join('')}</tbody></table>
+          <div style="font-size:10.5px;color:#555;margin-top:3px">Total recorrido: ${String(Math.round(rec.reduce((s, x) => s + x.km, 0) * 100) / 100).replace('.', ',')} km${Object.keys(porEf).length > 1 ? ' · ' + Object.entries(porEf).map(([k, v]) => `${esc(k)}: ${String(Math.round(v * 100) / 100).replace('.', ',')} km`).join(' · ') : ''}</div>` : ''}
+        ${pts.length ? `<table style="margin-top:8px"><thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Efectivo / enviado por</th><th>Coordenadas</th></tr></thead><tbody>${pts.map(cp => { const p = featsDe(cp).find(f => f.t === 'punto') || featsDe(cp)[0]; const c0 = p?.c?.[0]; return `<tr><td>${cp.desde ? hora(new Date(cp.desde)) : '—'}</td><td>${esc(cp.tipoTxt || tipoCapa(cp.tipo).t)}</td><td>${esc(cp.nombre)}</td><td>${esc(cp.efectivo?.nombre || cp.enviadoPor || '—')}</td><td>${c0 ? c0[0].toFixed(5) + ', ' + c0[1].toFixed(5) : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}</div>`;
+    })() : ''}
     ${crono.length ? `<h3>Cronología</h3><table><thead><tr><th style="width:62px">Hora</th><th>Novedad</th></tr></thead><tbody>${crono.map(b => `<tr><td>${fecha(b.hora) !== fecha(ev.inicio) ? fecha(b.hora).slice(0, 5) + ' ' : ''}${hora(b.hora)}</td><td>${esc(b.texto)}${b.por ? ` <span style="color:#666">· ${esc(b.por)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
 <div class="avoid">    <h3>Observaciones</h3><div class="obs">${op.obs ? esc(op.obs) : '<span style="color:#888">Sin observaciones.</span>'}</div>
     <div class="firmas"><div>${esc(st.user.nombre || '')}<br>${esc(rolNombre(st.user.rol))}</div><div>Recibido por<br>${esc(op.nom || op.dest)}</div></div>
