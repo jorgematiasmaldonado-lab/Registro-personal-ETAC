@@ -3,6 +3,7 @@
 import { $, $$, esc, fmtDni, hora, fecha, fechaHora, modal, toast, rolNombre, tipoRep, triageDe, TRIAGE, TIPOS_REPORTE, isoDia, fmtDia, diasEntre, etiquetaInst, fmtCoord, diasDe, periodosDe, relevoDe, enDespliegue } from './util.js';
 import { resumenEvento } from './resumen.js';
 import { tipoCapa, featsDe } from './capas.js';
+import { puntosDelInforme, mapasInforme, tablaPuntos } from './mapa-informe.js';
 
 const AZUL = '#0b2a5b', AZUL2 = '#1d4ed8', CELESTE = '#e8f0fe';
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -67,7 +68,11 @@ function imprimir(html) {
   $('#print').innerHTML = ESTILO + html;
   // Esperar a que carguen los logos antes de abrir el diálogo de impresión
   const imgs = $$('#print img');
-  Promise.all(imgs.map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => setTimeout(() => window.print(), 150));
+  // (los mapas pueden tardar: se espera hasta 12 segundos como máximo)
+  const hayMapa = !!$('#print .mapa-inf');
+  if (hayMapa) toast('Cargando el mapa para el informe…');
+  const cargas = Promise.all(imgs.map(i => i.complete ? 1 : new Promise(r => { i.onload = i.onerror = r; })));
+  Promise.race([cargas, new Promise(r => setTimeout(r, hayMapa ? 12000 : 5000))]).then(() => setTimeout(() => window.print(), hayMapa ? 400 : 150));
 }
 
 /* =========================================================
@@ -77,19 +82,27 @@ const DESTINOS = ['Sr. Director de ETAC', 'Sr. Sub Director de ETAC', 'Jefe de C
 
 export function modalInforme(c, ev, datos) {
   const prev = JSON.parse(localStorage.getItem('etac_informe_dest') || '{}');
-  let dest = prev.dest || DESTINOS[0];
+  let dest = prev.dest || DESTINOS[0], fondo = prev.fondo || 'calles';
+  const hayMapa = (datos.capas || []).length > 0 || datos.reps.some(r => r.geo && isFinite(r.geo.lat));
   const m = modal(`<h2>Informe ejecutivo</h2><div class="small muted mt8">Documento formal del operativo, listo para imprimir o guardar en PDF.</div>
     <div class="label mt20">Dirigido a</div><div class="chips mt8" id="idest">${DESTINOS.map(d => `<button class="chip ${dest === d ? 'on' : ''}" data-d="${esc(d)}">${esc(d)}</button>`).join('')}</div>
     <label class="field"><span class="label">Nombre y cargo del destinatario <span class="muted2">(opcional)</span></span><input class="input" id="inom" maxlength="120" placeholder="Ej: Cmdte. Juan Pérez — BBVV Bialet Massé" value="${esc(prev.nom || '')}"></label>
     <label class="field"><span class="label">Observaciones / conclusiones <span class="muted2">(opcional)</span></span><textarea class="input" id="iobs" rows="4" maxlength="1500" placeholder="Ej: Se controló el foco principal a las 18:40. Se recomienda reforzar la guardia de cenizas."></textarea></label>
     <label class="row mt12 small" style="gap:8px"><input type="checkbox" id="ianx" checked> Incluir anexo con el listado completo del personal</label>
     <label class="row mt8 small" style="gap:8px"><input type="checkbox" id="ibit" checked> Incluir cronología (bitácora)</label>
+    ${hayMapa ? `<label class="row mt8 small" style="gap:8px"><input type="checkbox" id="imap" ${prev.mapa ? 'checked' : ''}> Incluir mapa de recorridos y puntos (uno por recorrido)</label>
+    <div id="ifondo" class="row mt8 small ${prev.mapa ? '' : 'hide'}" style="gap:8px;padding-left:28px"><span class="muted">Fondo:</span>${[['calles', 'Calles'], ['satelite', 'Satélite']].map(([k, t]) => `<button class="chip ${fondo === k ? 'on' : ''}" data-fondo="${k}" style="padding:6px 12px;font-size:13px">${t}</button>`).join('')}</div>` : ''}
     <button class="btn red big block mt20" id="igen">Generar informe</button>`);
-  m.el.onclick = e => { const d = e.target.closest('[data-d]'); if (d) { dest = d.dataset.d; $$('#idest .chip', m.el).forEach(x => x.classList.toggle('on', x === d)); } };
+  m.el.onclick = e => {
+    const d = e.target.closest('[data-d]'); if (d) { dest = d.dataset.d; $$('#idest .chip', m.el).forEach(x => x.classList.toggle('on', x === d)); }
+    const f = e.target.closest('[data-fondo]'); if (f) { fondo = f.dataset.fondo; $$('[data-fondo]', m.el).forEach(x => x.classList.toggle('on', x === f)); }
+  };
+  const cm = $('#imap', m.el); if (cm) cm.onchange = () => $('#ifondo', m.el).classList.toggle('hide', !cm.checked);
   $('#igen', m.el).onclick = () => {
     const nom = $('#inom', m.el).value.trim();
-    localStorage.setItem('etac_informe_dest', JSON.stringify({ dest, nom }));
-    const op = { dest, nom, obs: $('#iobs', m.el).value.trim(), anexo: $('#ianx', m.el).checked, bitacora: $('#ibit', m.el).checked };
+    const mapa = !!$('#imap', m.el)?.checked;
+    localStorage.setItem('etac_informe_dest', JSON.stringify({ dest, nom, mapa, fondo }));
+    const op = { dest, nom, obs: $('#iobs', m.el).value.trim(), anexo: $('#ianx', m.el).checked, bitacora: $('#ibit', m.el).checked, mapa, fondo };
     m.close(); imprimir(htmlInforme(c, ev, datos, op));
   };
 }
@@ -165,13 +178,15 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], bi
     ${nrep ? `<div class="cols avoid"><div><h3>Reportes de campo</h3><table><thead><tr><th>Tipo</th><th>Cant.</th></tr></thead><tbody>${tRep}</tbody></table></div>
       <div><h3>Pacientes por triage</h3><table><thead><tr><th>Triage</th><th>Pac.</th></tr></thead><tbody>${tTri || '<tr><td colspan="2">Sin pacientes</td></tr>'}</tbody></table></div></div>` : ''}
     ${destacados.length ? `<div class="avoid"><h3>Reportes destacados</h3><table><thead><tr><th>Hora</th><th>Tipo</th><th>Efectivo</th><th>Detalle</th><th>Resolución</th></tr></thead><tbody>${destacados.map(r => `<tr><td>${hora(r.hora)}</td><td>${esc(tipoRep(r.tipo).t)}${triageDe(r.triage) ? ' · ' + triageDe(r.triage).t : ''}</td><td>${esc(r.autorNombre)}</td><td>${esc(r.texto)}${r.lugar ? ' — ' + esc(r.lugar) : ''}</td><td>${r.estado === 'resuelto' ? 'Resuelto' : 'Pendiente'}${r.respuesta ? ': ' + esc(r.respuesta) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    ${capas.length ? (() => {
+    ${capas.length || (op.mapa && reps.some(r => r.geo)) ? (() => {
       const rec = capas.filter(cp => cp.km); const pts = capas.filter(cp => !cp.km);
+      const numerados = op.mapa ? puntosDelInforme(capas, reps) : [];
       const porEf = {}; rec.forEach(cp => { const k = cp.efectivo?.nombre || 'Sin indicar'; porEf[k] = (porEf[k] || 0) + cp.km; });
-      return `<div class="avoid"><h3>Recorridos y puntos cargados en el mapa</h3>
+      return `<div class="${op.mapa ? '' : 'avoid'}"><h3>${op.mapa ? 'Mapa del operativo: recorridos y puntos' : 'Recorridos y puntos cargados en el mapa'}</h3>
         ${rec.length ? `<table><thead><tr><th>Recorrido</th><th>Efectivo</th><th>Horario</th><th>Km</th></tr></thead><tbody>${rec.map(cp => `<tr><td><b>${esc(cp.nombre)}</b> <span style="color:#555">· ${esc(cp.tipoTxt || tipoCapa(cp.tipo).t)}</span></td><td>${esc(cp.efectivo?.nombre || '—')}</td><td>${cp.desde ? hora(new Date(cp.desde)) + (cp.hasta ? '–' + hora(new Date(cp.hasta)) : '') : '—'}</td><td style="text-align:right">${String(cp.km).replace('.', ',')}</td></tr>`).join('')}</tbody></table>
           <div style="font-size:10.5px;color:#555;margin-top:3px">Total recorrido: ${String(Math.round(rec.reduce((s, x) => s + x.km, 0) * 100) / 100).replace('.', ',')} km${Object.keys(porEf).length > 1 ? ' · ' + Object.entries(porEf).map(([k, v]) => `${esc(k)}: ${String(Math.round(v * 100) / 100).replace('.', ',')} km`).join(' · ') : ''}</div>` : ''}
-        ${pts.length ? `<table style="margin-top:8px"><thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Efectivo / enviado por</th><th>Coordenadas</th></tr></thead><tbody>${pts.map(cp => { const p = featsDe(cp).find(f => f.t === 'punto') || featsDe(cp)[0]; const c0 = p?.c?.[0]; return `<tr><td>${cp.desde ? hora(new Date(cp.desde)) : '—'}</td><td>${esc(cp.tipoTxt || tipoCapa(cp.tipo).t)}</td><td>${esc(cp.nombre)}</td><td>${esc(cp.efectivo?.nombre || cp.enviadoPor || '—')}</td><td>${c0 ? c0[0].toFixed(5) + ', ' + c0[1].toFixed(5) : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}</div>`;
+        ${op.mapa ? mapasInforme(capas, numerados, op.fondo) + (numerados.length ? `<div style="font-size:11.5px;margin-top:10px"><b>Puntos marcados en los mapas</b></div>` + tablaPuntos(numerados) : '') : ''}
+        ${!op.mapa && pts.length ? `<table style="margin-top:8px"><thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Efectivo / enviado por</th><th>Coordenadas</th></tr></thead><tbody>${pts.map(cp => { const p = featsDe(cp).find(f => f.t === 'punto') || featsDe(cp)[0]; const c0 = p?.c?.[0]; return `<tr><td>${cp.desde ? hora(new Date(cp.desde)) : '—'}</td><td>${esc(cp.tipoTxt || tipoCapa(cp.tipo).t)}</td><td>${esc(cp.nombre)}</td><td>${esc(cp.efectivo?.nombre || cp.enviadoPor || '—')}</td><td>${c0 ? c0[0].toFixed(5) + ', ' + c0[1].toFixed(5) : ''}</td></tr>`; }).join('')}</tbody></table>` : ''}</div>`;
     })() : ''}
     ${crono.length ? `<h3>Cronología</h3><table><thead><tr><th style="width:62px">Hora</th><th>Novedad</th></tr></thead><tbody>${crono.map(b => `<tr><td>${fecha(b.hora) !== fecha(ev.inicio) ? fecha(b.hora).slice(0, 5) + ' ' : ''}${hora(b.hora)}</td><td>${esc(b.texto)}${b.por ? ` <span style="color:#666">· ${esc(b.por)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
 <div class="avoid">    <h3>Observaciones</h3><div class="obs">${op.obs ? esc(op.obs) : '<span style="color:#888">Sin observaciones.</span>'}</div>

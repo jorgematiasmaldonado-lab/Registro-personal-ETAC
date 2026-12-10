@@ -14,12 +14,11 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- El mapa ahora acepta archivos KML, KMZ y GPX con recorridos, zonas y puntos.
-- Se pueden pegar ubicaciones de WhatsApp: la app las encuentra con quién y a qué hora las mandó.
-- Cada capa tiene tipo, efectivo opcional, y se puede ocultar, centrar o borrar.
-- Sirve para búsquedas, incendios forestales y eventos. Sólo lo ve y lo carga la Mesa.
-- El informe y el Excel suman los recorridos con sus kilómetros y los puntos cargados.
-- Versión de la app etac-v18.
+- El mapa acepta archivos KML, KMZ y GPX y ubicaciones pegadas de WhatsApp.
+- El informe ejecutivo puede llevar mapas: se tilda al generarlo y se elige fondo de calles o satélite.
+- Sale un mapa por cada recorrido, con inicio y fin, y otro con los puntos lejanos.
+- Los puntos y los reportes de campo con GPS van numerados y se cruzan con una tabla.
+- Versión de la app etac-v19.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -44,7 +43,9 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Despliegues con recambio, días y parte diario.
 - [x] Capas del mapa: KML, KMZ, GPX y ubicaciones de WhatsApp.
 - [ ] Publicar las reglas con la parte de capas del mapa.
+- [x] Mapas de recorridos en el informe ejecutivo.
 - [ ] Probar la carga de un recorrido real de un celular.
+- [ ] Revisar cómo sale el mapa impreso con el fondo real.
 - [ ] Publicar las reglas nuevas de Firebase.
 - [ ] Limitar la clave de Firebase al dominio de la app en Google Cloud y cerrar el aviso de GitHub.
 - [ ] Decidir cómo proteger mejor los DNI del padrón (ver problemas conocidos).
