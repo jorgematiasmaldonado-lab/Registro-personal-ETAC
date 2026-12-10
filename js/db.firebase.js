@@ -250,7 +250,13 @@ export async function importarMoviles(lista_) {
 }
 /* estado de cada móvil dentro de un evento (operativo / fuera de servicio / en base) */
 export const watchMovilEstado = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'movilEstado'), s => cb(Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), logErr(onErr));
-export const setMovilEstado = (eid, mid, estado, por) => setDoc(doc(fs, 'eventos', eid, 'movilEstado', mid), { estado, por: por || '', hora: serverTimestamp() });
+export const setMovilEstado = (eid, mid, estado, por) => setDoc(doc(fs, 'eventos', eid, 'movilEstado', mid), { estado, por: por || '', hora: serverTimestamp() }, { merge: true });
+// La Mesa arma dotaciones: [{ mid, data: { nombre, baseId, tipo, dotacion: [pid], chofer, orden } }] (se combina con lo que había)
+export async function setMovilesMesa(eid, cambios, por) {
+  const b = writeBatch(fs);
+  cambios.forEach(c => b.set(doc(fs, 'eventos', eid, 'movilEstado', c.mid), { ...c.data, por: por || '', hora: serverTimestamp() }, { merge: true }));
+  await b.commit();
+}
 
 /* ---------- bitácora (notas y acciones de la Mesa) ---------- */
 export const watchBitacora = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'bitacora'), s => cb(s.docs.map(d => { const r = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...r, hora: fecha(r.hora) || new Date() }; })), logErr(onErr));

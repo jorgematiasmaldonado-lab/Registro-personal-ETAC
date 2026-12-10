@@ -17,7 +17,8 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Primer uso real de la app en un operativo (búsqueda en el río).
 - Ahora se pueden borrar reportes de campo de prueba, desde el panel.
 - Lo pueden hacer sólo el Administrador, el Director y el Sub Director, y queda anotado en la bitácora.
-- Versión de la app etac-v15.
+- La Mesa puede agregar un móvil y pasar efectivos a ese móvil, con su chofer.
+- Versión de la app etac-v16.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.

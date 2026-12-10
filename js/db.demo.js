@@ -284,7 +284,8 @@ export async function saveMovil(m) { S.moviles = S.moviles || {}; const id = m.i
 export async function deleteMovil(id) { delete S.moviles[id]; cambio(); }
 export async function importarMoviles(l) { S.moviles = S.moviles || {}; l.forEach(m => { S.moviles[m.id || 'm' + uid()] = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' }; }); cambio(); }
 export const watchMovilEstado = (eid, cb) => sub(() => cb({ ...((S.movilEstado || {})[eid] || {}) }));
-export async function setMovilEstado(eid, mid, estado, por) { S.movilEstado = S.movilEstado || {}; (S.movilEstado[eid] = S.movilEstado[eid] || {})[mid] = { estado, por: por || '', hora: new Date().toISOString() }; cambio(); }
+export async function setMovilEstado(eid, mid, estado, por) { S.movilEstado = S.movilEstado || {}; const m = (S.movilEstado[eid] = S.movilEstado[eid] || {}); m[mid] = { ...(m[mid] || {}), estado, por: por || '', hora: new Date().toISOString() }; cambio(); }
+export async function setMovilesMesa(eid, cambios, por) { await demora(); S.movilEstado = S.movilEstado || {}; const m = (S.movilEstado[eid] = S.movilEstado[eid] || {}); cambios.forEach(c => { m[c.mid] = { ...(m[c.mid] || {}), ...JSON.parse(JSON.stringify(c.data)), por: por || '', hora: new Date().toISOString() }; }); cambio(); }
 /* ---------- bitácora ---------- */
 export const watchBitacora = (eid, cb) => sub(() => cb(Object.entries((S.bitacora || {})[eid] || {}).map(([id, b]) => ({ id, ...b, hora: fecha(b.hora) }))));
 export async function addBitacora(eid, e) { S.bitacora = S.bitacora || {}; (S.bitacora[eid] = S.bitacora[eid] || {})['b' + uid()] = { tipo: e.tipo, texto: String(e.texto || '').slice(0, 500), por: e.por || '', hora: new Date().toISOString() }; cambio(); return 'ok'; }

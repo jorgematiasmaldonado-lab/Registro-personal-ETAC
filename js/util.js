@@ -286,3 +286,19 @@ export function leerCoordenadas(t) {
 export const linkComoLlegar = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
 export const linkMapa = p => `https://www.google.com/maps?q=${p.lat},${p.lng}`;
 export const fmtCoord = p => `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+
+/* ---------- Móviles corregidos por la Mesa durante el operativo ---------- */
+// movEst[mid] puede traer { nombre, baseId, tipo, dotacion:[pid], chofer, orden }.
+// Devuelve los registros con el móvil y el chofer que valen (lo que cargó el efectivo queda guardado igual).
+export function aplicarMoviles(regs, movEst = {}) {
+  const asig = {}; const choferDe = {};
+  Object.entries(movEst).filter(([, m]) => Array.isArray(m?.dotacion)).sort((a, b) => (a[1].orden || 0) - (b[1].orden || 0))
+    .forEach(([mid, m]) => { m.dotacion.forEach(pid => { asig[pid] = mid; }); });
+  Object.entries(movEst).forEach(([mid, m]) => { if (m && 'chofer' in m) choferDe[mid] = m.chofer || ''; });
+  return regs.map(r => {
+    const mid = asig[r.id];
+    if (mid) { const m = movEst[mid]; return { ...r, movilId: mid, movilNombre: m.nombre || r.movilNombre || 'Móvil', movilTipo: m.tipo || r.movilTipo || '', chofer: (choferDe[mid] || '') === r.id, movilMesa: true }; }
+    if (r.movilId && r.movilId in choferDe) return { ...r, chofer: choferDe[r.movilId] === r.id };
+    return r;
+  });
+}

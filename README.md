@@ -70,6 +70,9 @@ Al registrarse, después de elegir su nombre, el efectivo puede tocar **“Hoy v
 ## Hora de citación
 Al abrir un evento se puede indicar **“Citados para”** (por ejemplo, abrirlo a la noche para el día siguiente a las 06:00). El QR sirve desde que se abre, la duración del evento se cuenta desde la citación y el panel muestra cuánto falta. Se puede agregar o cambiar después desde la cabecera del evento.
 
+## La Mesa completa los móviles del operativo
+Si un efectivo registró a su gente en un solo móvil y vinieron en más, desde el panel la Mesa toca **“Agregar móvil”** (tarjeta Móviles y dotaciones) o selecciona efectivos en la tabla y toca **“Pasar a un móvil”**: elige base y móvil (o escribe el número), marca quiénes van y quién maneja. Se guarda en `movilEstado` del evento; lo que registró cada efectivo no se toca y el padrón de móviles tampoco.
+
 ## Móviles que no están cargados
 En el paso del móvil, **“Mi móvil no está en la lista”**: número y tipo. En el panel sale como MÓVIL NUEVO y el jefe de esa base lo suma al padrón de móviles con un toque.
 

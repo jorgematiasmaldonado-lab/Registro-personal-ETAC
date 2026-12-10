@@ -1,7 +1,7 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
+import { aplicarMoviles, INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
 
 import { imprimirConstancias } from './informes.js';
 
@@ -62,6 +62,8 @@ const st = {
   moviles: [], movil: null, chofer: null, verOtrasBases: false,
 };
 try { (JSON.parse(localStorage.getItem(SP_KEY) || '[]') || []).forEach(p => { if (p?.id) st.extra[p.id] = { ...p, sinPadron: !p.externo }; }); } catch {}
+// Móvil que vale para un registrado (lo que cargó + lo que corrigió la Mesa)
+const regEf = id => st.regs[id] ? aplicarMoviles([st.regs[id]], st.movEst || {})[0] : {};
 const esCap = () => st.ev?.categoria === 'capacitacion';
 const SIN_MOVIL = '_sin';
 const miAsig = () => st.yo ? st.asig[st.yo.id] : null;
@@ -215,7 +217,7 @@ function tarjetaYo(cambiar = true) {
   const yo = st.yo; const yaReg = !!st.regs[yo.id];
   return `<div class="card mt16" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-color:#14532d;background:rgba(22,163,74,.12)">
       ${avatar(yo.nombre, col(yo.baseId))}<div class="grow"><div class="bb ellipsis">${esc(yo.nombre)}</div>
-      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : subPersona(yo)}</div>${yaReg && st.regs[yo.id].conInstitucion ? `<div class="xs" style="color:#fcd34d;margin-top:2px">Con ${esc(etiquetaInst(st.regs[yo.id]))}</div>` : ''}${yaReg && st.regs[yo.id].movilNombre ? `<div class="xs" style="color:#bfdbfe;margin-top:2px">🚒 ${esc(st.regs[yo.id].movilNombre)}${st.regs[yo.id].chofer ? ' · chofer' : ''}</div>` : ''}</div>
+      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : subPersona(yo)}</div>${yaReg && st.regs[yo.id].conInstitucion ? `<div class="xs" style="color:#fcd34d;margin-top:2px">Con ${esc(etiquetaInst(st.regs[yo.id]))}</div>` : ''}${yaReg && regEf(yo.id).movilNombre ? `<div class="xs" style="color:#bfdbfe;margin-top:2px">🚒 ${esc(regEf(yo.id).movilNombre)}${regEf(yo.id).chofer ? ' · chofer' : ''}</div>` : ''}</div>
       ${cambiar ? `<button class="xs muted" data-cambiar style="text-decoration:underline">Cambiar</button>` : ''}</div>`;
 }
 function bloqueConInst() {
@@ -684,6 +686,7 @@ async function iniciar() {
     st.asigCargada = true;
     if (st.paso === 'mio') render();
   }, () => {});
+  db.watchMovilEstado(eid, m => { st.movEst = m; if (st.paso === 'mio') { const y = scrollY; render(); scrollTo(0, y); } }, () => {});
   db.watchMoviles(m => { st.moviles = m; if (st.paso === 'movil') refrescar(); }, () => {});
   db.watchRegistros(eid, r => { st.regs = Object.fromEntries(r.map(x => [x.id, x])); if (st.cargado.padron) armarPmap(); st.cargado.regs = true; refrescar(); }, fallo);
 }

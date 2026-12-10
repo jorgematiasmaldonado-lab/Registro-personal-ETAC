@@ -8,7 +8,7 @@ import {
   BASES_ETAC, ROLES, ROLES_GLOBALES, rolNombre, GUARDIAS, guardiaDeTurno, diaTurno, isoDia, TRIAGE, TIPOS_REPORTE, tipoRep, triageDe, beep,
   normalizarWA, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable,
   SECTORES_NUM, SUBSECTORES, PARTES_INCENDIO, CARDINALES, TAREAS, etiquetaSector, colorTexto,
-  BASE_ETAC, BASE_EXT, etiquetaInst, leerCoordenadas, fmtCoord, linkMapa, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
+  BASE_ETAC, BASE_EXT, etiquetaInst, aplicarMoviles, leerCoordenadas, fmtCoord, linkMapa, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
 } from './util.js';
 import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
@@ -319,6 +319,7 @@ function leerResponsable(el) {
    PANEL EN VIVO DEL EVENTO
    ========================================================= */
 function vistaPanel(root, eid) {
+  let regsRaw = [];
   let ev = undefined, regs = [], reps = [], asig = {}, movEst = {}, bita = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', fm = '', tab = 'personal', frep = 'abiertos';
   let fbit = 'todo', bitaAbierta = localStorage.getItem('etac_bita_abierta') === '1';
   let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá, reg = regresaron)
@@ -382,7 +383,7 @@ function vistaPanel(root, eid) {
         <div class="card pad hero" style="${esCap() ? 'background:linear-gradient(140deg,#0f1d3d,#141417 70%);border-color:#1e3a8a' : esDes() ? 'background:linear-gradient(140deg,#2a1d06,#141417 70%);border-color:#854d0e' : ''}"><div class="label" style="color:${esCap() ? '#93c5fd' : esDes() ? '#fcd34d' : '#ff8a82'}">${esCap() ? 'Asistentes a la capacitación' : esDes() ? (ev.estado === 'abierto' ? 'En el despliegue ahora' : 'Efectivos que participaron') : 'Efectivos en el operativo'}</div>
           <div class="bigcount mt8" id="pcount">0</div><div class="chips mt12" id="psub"></div></div>
         ${esDes() ? `<div class="card pad"><div class="label" style="margin-bottom:10px">Relevos</div><div id="prel"></div></div>` : ''}
-        ${esCap() ? '' : `<div class="card pad"><div class="row" style="margin-bottom:10px"><div class="label">Móviles y dotaciones</div><span class="xs muted right" id="pmovn"></span></div><div id="pmov"></div></div>`}
+        ${esCap() ? '' : `<div class="card pad"><div class="row" style="margin-bottom:10px"><div class="label">Móviles y dotaciones</div><span class="xs muted right" id="pmovn"></span></div><div id="pmov"></div>${puedeEv(ev) ? `<button class="btn ghost sm block mt12" data-movmesa>${ic.plus(15)} Agregar móvil</button>` : ''}</div>`}
         <div class="card pad"><div class="label" style="margin-bottom:10px">Por base</div><div id="pbases"></div></div>
         <div class="card pad hide" id="pextc" style="border-color:#854d0e"><div class="label" style="margin-bottom:10px;color:#fcd34d">Otras instituciones</div><div id="pext"></div></div>
         ${esCap() ? '' : `<div class="card pad"><div class="label" style="margin-bottom:10px">Por sector</div><div id="psect"></div></div>`}
@@ -472,7 +473,7 @@ function vistaPanel(root, eid) {
     const puede = puedeEv(ev); const cap = esCap(), des = esDes();
     for (const id of [...sel]) if (!regs.some(r => r.id === id)) sel.delete(id);
     const sb = $('#selbar'); sb.classList.toggle('hide', !sel.size);
-    sb.innerHTML = sel.size ? `<b>${sel.size} seleccionado${sel.size > 1 ? 's' : ''}</b>${cap ? '' : `<button class="btn red sm" data-asig="sel">${ic.pin(15)} Asignar sector / tarea</button><button class="btn ghost sm" data-quitar="sel">Quitar asignación</button>`}${des && puede ? `<button class="btn sm" data-fechas="sel" style="background:#854d0e;border-color:#a16207">Salida / regreso</button>` : ''}<button class="btn ghost sm right" data-limpiar>Limpiar selección</button>` : '';
+    sb.innerHTML = sel.size ? `<b>${sel.size} seleccionado${sel.size > 1 ? 's' : ''}</b>${cap ? '' : `<button class="btn red sm" data-asig="sel">${ic.pin(15)} Asignar sector / tarea</button><button class="btn ghost sm" data-quitar="sel">Quitar asignación</button>`}${!cap && puede ? `<button class="btn ghost sm" data-movmesa="sel">🚒 Pasar a un móvil</button>` : ''}${des && puede ? `<button class="btn sm" data-fechas="sel" style="background:#854d0e;border-color:#a16207">Salida / regreso</button>` : ''}<button class="btn ghost sm right" data-limpiar>Limpiar selección</button>` : '';
     const sa = $('#selall'); if (sa) { const vis = lista.map(r => r.id); sa.checked = vis.length > 0 && vis.every(id => sel.has(id)); }
     $('#rows').innerHTML = lista.map(r => {
       const nuevo = nuevos.has(r.id) && ahora - nuevos.get(r.id) < 90000;
@@ -608,6 +609,65 @@ function vistaPanel(root, eid) {
     };
   }
 
+  /* ---------- La Mesa agrega un móvil y le pone dotación y chofer ---------- */
+  function modalMovilMesa(preSel) {
+    const pre = new Set(preSel);
+    const base0 = preSel.length ? regs.find(r => r.id === preSel[0])?.baseId : (regs.find(r => !r.externo)?.baseId || st.user.baseId || st.bases[0]?.id);
+    let baseId = base0 && base0 !== 'ext' ? base0 : (st.user.baseId || st.bases[0]?.id);
+    let movSel = ''; let chofer = '';
+    const elegidos = new Set(pre);
+    const m = modal(`<h2>Agregar móvil al operativo</h2><div class="small muted mt8">Elegí el móvil, marcá a los efectivos que van en él y quién maneja. Dejan de figurar en el móvil que tenían.</div>
+      <label class="field"><span class="label">Base</span><select class="input" id="mmbase">${st.bases.map(b => `<option value="${b.id}" ${b.id === baseId ? 'selected' : ''}>${esc(b.nombre)}</option>`).join('')}</select></label>
+      <div id="mmcuerpo"></div>
+      <div id="mmerr" class="small mt12" style="color:#f87171"></div>
+      <button class="btn red big block mt16" id="mmok">Guardar</button>`, { wide: true });
+    const pinta = () => {
+      const movs = st.moviles.filter(x => x.baseId === baseId).sort((a, b) => (a.estado === 'fuera_servicio') - (b.estado === 'fuera_servicio') || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+      const enOp = dotaciones().filter(d => d.id !== '-' && d.regs.some(r => r.baseId === baseId)).filter(d => !movs.some(x => x.id === d.id));
+      const gente = regs.filter(r => r.baseId === baseId || pre.has(r.id)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+      $('#mmcuerpo', m.el).innerHTML = `
+        <div class="label mt16">Móvil</div>
+        <div class="chips mt8">${[...enOp.map(d => [d.id, d.nombre, '']), ...movs.map(x => [x.id, x.nombre, x.estado === 'fuera_servicio' ? 'fuera de servicio' : ''])].map(([id, n, nota]) => `<button class="chip ${movSel === id ? 'on' : ''}" data-mmm="${esc(id)}" style="padding:8px 14px">${esc(n)}${nota ? ` <span class="xs" style="color:#fca5a5">· ${nota}</span>` : ''}</button>`).join('') || '<span class="small muted">No hay móviles cargados para esta base.</span>'}</div>
+        <div class="row mt8" style="gap:8px"><input class="input" id="mmnum" placeholder="O escribí el número (ej: 512)" maxlength="10" style="max-width:240px;padding:9px 12px;font-size:15px" value="${movSel.startsWith('mesa-') ? esc(movSel.split('-').pop()) : ''}"><button class="btn ghost sm" data-mmnum>Usar</button></div>
+        <div class="row mt16"><div class="label">Efectivos en este móvil (${elegidos.size})</div><span class="xs muted right">Base ${esc(baseNombre(baseId))}</span></div>
+        <div class="card list mt8" style="max-height:300px;overflow:auto">${gente.map(r => { const on = elegidos.has(r.id); return `<div class="item" style="padding:8px 12px;gap:10px">
+          <input type="checkbox" data-mmp="${r.id}" ${on ? 'checked' : ''} style="width:20px;height:20px">
+          <div class="grow"><b>${esc(r.nombre)}</b><div class="xs muted">${r.movilNombre ? 'Ahora: ' + esc(r.movilNombre) + (r.chofer ? ' · chofer' : '') : 'Sin móvil'}</div></div>
+          ${on ? `<button class="chip ${chofer === r.id ? 'on' : ''}" data-mmch="${r.id}" style="padding:6px 12px;${chofer === r.id ? 'background:#1e3a8a;border-color:#1e3a8a' : ''}">${chofer === r.id ? '🚗 Maneja' : 'Maneja'}</button>` : ''}</div>`; }).join('') || '<div class="item small muted">No hay efectivos registrados de esta base.</div>'}</div>
+        ${elegidos.size ? `<div class="xs muted mt8">${chofer ? 'Conductor: ' + esc(regs.find(r => r.id === chofer)?.nombre || '') : 'Tocá “Maneja” en quien conduce.'}</div>` : ''}`;
+    };
+    pinta();
+    $('#mmbase', m.el).onchange = e => { baseId = e.target.value; movSel = ''; pinta(); };
+    m.el.addEventListener('change', e => { const cb = e.target.closest('[data-mmp]'); if (!cb) return; cb.checked ? elegidos.add(cb.dataset.mmp) : elegidos.delete(cb.dataset.mmp); if (!elegidos.has(chofer)) chofer = ''; pinta(); });
+    m.el.addEventListener('click', e => {
+      const b = e.target.closest('[data-mmm]'); if (b) { movSel = b.dataset.mmm; pinta(); return; }
+      if (e.target.closest('[data-mmnum]')) { const n = limpiaNombre($('#mmnum', m.el).value).replace(/^m[oó]vil\s*/i, ''); if (!n) return; const ya = st.moviles.find(x => x.baseId === baseId && norm(x.nombre) === norm('Móvil ' + n)); movSel = ya ? ya.id : `mesa-${baseId}-${norm(n).replace(/\s+/g, '')}`; pinta(); return; }
+      const ch = e.target.closest('[data-mmch]'); if (ch) { chofer = chofer === ch.dataset.mmch ? '' : ch.dataset.mmch; pinta(); }
+    });
+    $('#mmok', m.el).onclick = async () => {
+      const err = t => { $('#mmerr', m.el).textContent = t; };
+      if (!movSel) return err('Elegí el móvil o escribí su número.');
+      if (!elegidos.size) return err('Marcá al menos un efectivo.');
+      const info = st.mmap[movSel]; const enOp = dotaciones().find(d => d.id === movSel);
+      const nombre = info?.nombre || enOp?.nombre || 'Móvil ' + movSel.split('-').pop();
+      const tipo = info?.tipo || enOp?.regs.find(r => r.movilTipo)?.movilTipo || '';
+      const pids = [...elegidos]; const orden = Date.now();
+      // Los que ya iban en este móvil (por registro o por la Mesa) siguen en él
+      const yaEn = regs.filter(r => r.movilId === movSel && !elegidos.has(r.id)).map(r => r.id);
+      const cambios = [{ mid: movSel, data: { nombre, baseId, tipo, dotacion: [...yaEn, ...pids], chofer: chofer || movEst[movSel]?.chofer || (regs.find(r => r.movilId === movSel && r.chofer)?.id || ''), orden } }];
+      // Se sacan de otros móviles armados por la Mesa
+      Object.entries(movEst).forEach(([mid, x]) => { if (mid !== movSel && Array.isArray(x.dotacion) && x.dotacion.some(p => elegidos.has(p))) cambios.push({ mid, data: { dotacion: x.dotacion.filter(p => !elegidos.has(p)), ...(elegidos.has(x.chofer) ? { chofer: '' } : {}) } }); });
+      // Si el chofer de su móvil anterior se fue, ese móvil queda sin chofer
+      regs.filter(r => elegidos.has(r.id) && r.chofer && r.movilId && r.movilId !== movSel && !cambios.some(c => c.mid === r.movilId)).forEach(r => cambios.push({ mid: r.movilId, data: { chofer: '' } }));
+      const b = $('#mmok', m.el); b.disabled = true; b.textContent = 'Guardando…';
+      try {
+        await db.setMovilesMesa(eid, cambios, por());
+        log('movil', `${nombre} (${baseNombre(baseId)}): ${pids.length} efectivo${pids.length === 1 ? '' : 's'}${chofer ? ', chofer ' + (regs.find(r => r.id === chofer)?.nombre || '') : ''} · cargado por la Mesa`);
+        m.close(); sel.clear(); toast(`${esc(nombre)}: ${pids.length} efectivo${pids.length === 1 ? '' : 's'}`);
+      } catch (er) { err(errorMsg(er)); b.disabled = false; b.textContent = 'Guardar'; }
+    };
+  }
+
   /* ---------- MÓVILES Y DOTACIONES ---------- */
   function dotaciones() {
     const m = {};
@@ -715,7 +775,7 @@ function vistaPanel(root, eid) {
       Object.values(grupos).forEach(g => { const l = g.find(x => x.id === x.porId) || g[0]; toast(`<b>Nuevo registro · ${hora(l.hora)}</b><div class="small" style="color:#a7f3c0">${esc(l.nombre)}${g.length > 1 ? ` + ${g.length - 1} compañero${g.length > 2 ? 's' : ''}` : ''} · ${esc(baseNombre(l.baseId))}</div>`); });
     }
     r.forEach(x => vistos.add(x.id)); primera = false;
-    regs = r; todo();
+    regsRaw = r; regs = aplicarMoviles(regsRaw, movEst); todo();
   }, er => toast(esc(errorMsg(er)), 'err'));
   const unReps = db.watchReportes(eid, r => {
     if (!primeraRep) {
@@ -729,7 +789,7 @@ function vistaPanel(root, eid) {
     reps = r; todo();
   }, er => toast(esc(errorMsg(er)), 'err'));
   const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(esc(errorMsg(er)), 'err'));
-  const unMov = db.watchMovilEstado(eid, m => { movEst = m; if (ev) { resumen(); } }, () => {});
+  const unMov = db.watchMovilEstado(eid, m => { movEst = m; regs = aplicarMoviles(regsRaw, movEst); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
   const unSp = db.watchSinPadron(eid, m => { sp = m; Object.entries(m).forEach(([id, x]) => { if (x.dni) { st.dniSinPadron[id] = x.dni; if (!st.dni[id]) st.dni[id] = x.dni; } }); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unEst = db.watchEstadia(eid, e => { est = e; if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
@@ -741,6 +801,7 @@ function vistaPanel(root, eid) {
     const g = e.target.closest('[data-fg]'); if (g) { const v = g.dataset.fg === '-' ? '' : g.dataset.fg; fg = fg === v ? '' : v; resumen(); filas(); return; }
     const fr = e.target.closest('[data-fr]'); if (fr) { frep = fr.dataset.fr; reportes(); return; }
     if (e.target.closest('[data-sinpad]')) { modalSinPadron(); return; }
+    const mm = e.target.closest('[data-movmesa]'); if (mm) { modalMovilMesa(mm.dataset.movmesa === 'sel' ? [...sel] : []); return; }
     const feb = e.target.closest('[data-fe]'); if (feb) { fe = feb.dataset.fe; sel.clear(); resumen(); filas(); return; }
     const fch = e.target.closest('[data-fechas]'); if (fch) { modalFechas(fch.dataset.fechas === 'sel' ? [...sel] : [fch.dataset.fechas]); return; }
     const fmb = e.target.closest('[data-fm]'); if (fmb) { fm = fm === fmb.dataset.fm ? '' : fmb.dataset.fm; resumen(); filas(); return; }
