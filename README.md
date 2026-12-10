@@ -58,6 +58,9 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Efectivos que no figuran en el padrón
+Si alguien no aparece al buscar, toca **“No figuro en la lista · registrarme igual”** y completa DNI, apellido y nombre, base y guardia (opcional). También se puede agregar así a un compañero desde el paso de compañeros. En el panel aparece con la marca **SIN PADRÓN**; tocándola, el jefe de esa base (o la Dirección) lo suma al padrón con un toque. El DNI queda en `eventos/{codigo}/sinPadron`, visible sólo para la Mesa.
+
 ## Móviles y dotaciones
 - En **Padrón y móviles → Móviles** cada base carga sus móviles: número, tipo (Simple, Kit…), estado (en servicio / fuera de servicio) y patente opcional. Se cargan a mano o con una planilla Excel/CSV (columnas Móvil, Tipo, Estado, Patente, Base).
 - Al registrarse, el efectivo marca a su dotación y después elige **en qué móvil vinieron** y **quién maneja**. Los móviles fuera de servicio aparecen pero no se pueden elegir. También existe “vehículo particular / por mis medios”.
@@ -126,6 +129,7 @@ eventos/{codigo}           categoria (operativo|capacitacion|despliegue), tipo, 
   registros/{pid}          nombre, baseId, baseNombre, hora, porId, porNombre, movilId, movilNombre, chofer
   movilEstado/{movilId}    estado, por, hora
   estadia/{pid}            periodos [{salida, regreso}] (sólo despliegues)
+  sinPadron/{pid}          dni, nombre, baseId, guardia, hora (sólo la Mesa)
   bitacora/{id}            tipo, texto, por, hora
   asignaciones/{pid}       sector, tarea, det, por, hora
   reportes/{id}            uid, autorId, autorNombre, autorBaseId, tipo, triage, pacientes,

@@ -17,7 +17,7 @@ import { vistaEstadisticas, fichaEfectivo } from './estadisticas.js';
 registrarSW();
 
 const app = $('#app');
-const st = { user: undefined, bases: [], eventos: [], padron: [], pmap: {}, dni: {}, usuarios: [], previstos: [], config: {}, moviles: [], mmap: {}, cargado: {} };
+const st = { dniSinPadron: {}, user: undefined, bases: [], eventos: [], padron: [], pmap: {}, dni: {}, usuarios: [], previstos: [], config: {}, moviles: [], mmap: {}, cargado: {} };
 let dataSubs = [];
 let vista = null; // {nombre, clave, update(kind), unmount()}
 
@@ -47,7 +47,7 @@ function iniciarDatos() {
   dataSubs.push(db.watchBases(b => { st.bases = b; const r = $('#urol'); if (r) r.textContent = textoRol(st.user); avisar('bases'); }, onErr));
   dataSubs.push(db.watchEventos(e => { st.eventos = e; avisar('eventos'); }, onErr));
   dataSubs.push(db.watchPadron(p => { st.padron = p.sort((a, b) => a.nombre.localeCompare(b.nombre)); st.pmap = Object.fromEntries(p.map(x => [x.id, x])); avisar('padron'); }, onErr));
-  dataSubs.push(db.watchPadronDni(m => { st.dni = m; avisar('dni'); }, onErr));
+  dataSubs.push(db.watchPadronDni(m => { st.dni = { ...st.dniSinPadron, ...m }; avisar('dni'); }, onErr));
   dataSubs.push(db.watchConfig(c => { st.config = c || {}; avisar('config'); }, onErr));
   dataSubs.push(db.watchMoviles(m => { st.moviles = m.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true })); st.mmap = Object.fromEntries(m.map(x => [x.id, x])); avisar('moviles'); }, onErr));
   // Director y Sub Director también ven los usuarios: designan al responsable de un despliegue
@@ -312,7 +312,23 @@ function vistaPanel(root, eid) {
   const log = (tipo, texto) => db.addBitacora(eid, { tipo, texto, por: por() }).catch(() => {});
   const nuevos = new Map(); const vistos = new Set(); const repVistos = new Set();
   root.innerHTML = `<div id="phead"><div class="spinner"></div></div><div id="pbody"></div>`;
-  const guardiaDe = id => st.pmap[id]?.guardia || '';
+  let sp = {};   // registrados sin padrón: {pid: {dni, nombre, baseId, guardia}}
+  const guardiaDe = id => st.pmap[id]?.guardia || sp[id]?.guardia || '';
+  const sinPadron = () => regs.filter(r => r.sinPadron && !st.pmap[r.id]);
+  function modalSinPadron() {
+    const l = sinPadron();
+    const m = modal(`<h2>Registrados sin padrón</h2><div class="small muted mt8">Se registraron con su DNI aunque no figuraban en el padrón. Podés sumarlos al padrón de su base con un toque.</div>
+      <div class="card list mt16" style="max-height:340px;overflow:auto">${l.map(r => `<div class="item" style="padding:9px 12px">${avatar(r.nombre, col(r.baseId))}<div class="grow"><b>${esc(r.nombre)}</b><div class="xs muted">Base ${esc(baseNombre(r.baseId))}${sp[r.id]?.guardia ? ' · Guardia ' + esc(sp[r.id].guardia) : ''} · ${sp[r.id]?.dni ? 'DNI ' + esc(fmtDni(sp[r.id].dni)) : '<span style="color:#fca5a5">sin DNI cargado</span>'}</div></div></div>`).join('') || '<div class="item muted small">No hay nadie sin padrón.</div>'}</div>
+      ${l.some(r => sp[r.id]?.dni && puedeBase(r.baseId)) ? `<button class="btn red big block mt16" id="spadd">Agregar al padrón (${l.filter(r => sp[r.id]?.dni && puedeBase(r.baseId)).length})</button>` : ''}
+      ${l.some(r => !puedeBase(r.baseId)) ? '<div class="xs muted mt8">Los de otras bases los agrega su jefe de base o la Dirección.</div>' : ''}`);
+    const b = $('#spadd', m.el); if (!b) return;
+    b.onclick = async () => {
+      const lista = l.filter(r => sp[r.id]?.dni && puedeBase(r.baseId)).map(r => ({ id: r.id, dni: sp[r.id].dni, nombre: r.nombre, baseId: r.baseId, guardia: sp[r.id].guardia || '' }));
+      b.disabled = true; b.textContent = 'Agregando…';
+      try { await db.importarPadron(lista); m.close(); toast(`${lista.length} efectivo${lista.length === 1 ? '' : 's'} agregado${lista.length === 1 ? '' : 's'} al padrón`); }
+      catch (er) { toast(errorMsg(er), 'err'); b.disabled = false; }
+    };
+  }
   const turno = () => guardiaDeTurno(st.config?.turnoRef);
 
   function cabecera() {
@@ -399,6 +415,8 @@ function vistaPanel(root, eid) {
     const t = turno();
     if (esDes()) pintarRelevos();
     $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">Día ${diasEntre(ev.salida, isoDia(hasta()))}</span>` : `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
+    const nsp = sinPadron().length;
+    if (nsp) $('#psub').insertAdjacentHTML('beforeend', `<button class="chip" data-sinpad style="color:#fcd34d;border-color:#a16207">${nsp} sin padrón</button>`);
     const cnt = {}; regs.forEach(r => cnt[r.baseId] = (cnt[r.baseId] || 0) + 1);
     const max = Math.max(1, ...Object.values(cnt));
     const lista = [...st.bases].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0) || a.nombre.localeCompare(b.nombre));
@@ -435,7 +453,7 @@ function vistaPanel(root, eid) {
       const g = guardiaDe(r.id);
       const a = asig[r.id];
       return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}${des && !activo(r) ? ';opacity:.55' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${des ? `<span class="xs">${fecha(r.hora).slice(0, 5)}</span><br>` : ''}${hora(r.hora)}</td>
-        <td><div class="row" style="gap:10px">${avatar(r.nombre, col(r.baseId))}<span class="b">${esc(r.nombre)}</span>${nuevo ? '<span class="tag">NUEVO</span>' : ''}${r.pendiente ? '<span class="tag gray">enviando</span>' : ''}</div></td>
+        <td><div class="row" style="gap:10px">${avatar(r.nombre, col(r.baseId))}<span class="b">${esc(r.nombre)}</span>${r.sinPadron && !st.pmap[r.id] ? '<button class="tag" data-sinpad style="background:#a16207;border:0;cursor:pointer" title="Se registró sin figurar en el padrón">SIN PADRÓN</button>' : ''}${nuevo ? '<span class="tag">NUEVO</span>' : ''}${r.pendiente ? '<span class="tag gray">enviando</span>' : ''}</div></td>
         <td class="col-m-hide" style="color:#c4c4cc">${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td>
         <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre)}</span></td>
         <td>${g ? `<span class="gchip ${g === t ? 'turno' : ''}" title="${g === t ? 'De turno' : t ? 'De franco' : ''}">${g}</span>${t && g !== t ? ' <span class="xs muted col-m-hide">franco</span>' : ''}` : '<span class="muted">—</span>'}</td>
@@ -666,6 +684,7 @@ function vistaPanel(root, eid) {
   const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(esc(errorMsg(er)), 'err'));
   const unMov = db.watchMovilEstado(eid, m => { movEst = m; if (ev) { resumen(); } }, () => {});
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
+  const unSp = db.watchSinPadron(eid, m => { sp = m; Object.entries(m).forEach(([id, x]) => { if (x.dni) { st.dniSinPadron[id] = x.dni; if (!st.dni[id]) st.dni[id] = x.dni; } }); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unEst = db.watchEstadia(eid, e => { est = e; if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const tick = setInterval(() => { if ($('#rows')) { filas(); resumen(); } }, 30000);
 
@@ -674,6 +693,7 @@ function vistaPanel(root, eid) {
     const f = e.target.closest('[data-fb]'); if (f) { fb = f.dataset.fb === fb ? '' : f.dataset.fb; if (!f.dataset.fb) { fg = ''; fs = ''; fm = ''; } resumen(); filas(); return; }
     const g = e.target.closest('[data-fg]'); if (g) { const v = g.dataset.fg === '-' ? '' : g.dataset.fg; fg = fg === v ? '' : v; resumen(); filas(); return; }
     const fr = e.target.closest('[data-fr]'); if (fr) { frep = fr.dataset.fr; reportes(); return; }
+    if (e.target.closest('[data-sinpad]')) { modalSinPadron(); return; }
     const feb = e.target.closest('[data-fe]'); if (feb) { fe = feb.dataset.fe; sel.clear(); resumen(); filas(); return; }
     const fch = e.target.closest('[data-fechas]'); if (fch) { modalFechas(fch.dataset.fechas === 'sel' ? [...sel] : [fch.dataset.fechas]); return; }
     const fmb = e.target.closest('[data-fm]'); if (fmb) { fm = fm === fmb.dataset.fm ? '' : fmb.dataset.fm; resumen(); filas(); return; }
@@ -730,7 +750,7 @@ function vistaPanel(root, eid) {
   };
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', 'moviles', '*'].includes(kind)) todo(); },
-    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); clearInterval(tick); mapa?.m?.remove(); },
+    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); clearInterval(tick); mapa?.m?.remove(); },
   };
 }
 

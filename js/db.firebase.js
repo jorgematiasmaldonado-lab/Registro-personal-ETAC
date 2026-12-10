@@ -182,6 +182,11 @@ export async function registrar(eid, personas, por, extra = {}) {
     nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '',
     movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id,
     hora: serverTimestamp(), porId: por?.id || null, porNombre: por?.nombre || null,
+    ...(p.sinPadron ? { sinPadron: true } : {}),
+  }))));
+  // Quien no figura en el padrón: su DNI queda aparte, sólo visible para la Mesa
+  await Promise.all(personas.filter((p, i) => p.sinPadron && p.dni && res[i] !== 'error' && !res[i]?.code).map(p => escribir(setDoc(doc(fs, 'eventos', eid, 'sinPadron', p.id), {
+    dni: soloDigitos(p.dni), nombre: p.nombre, baseId: p.baseId, guardia: p.guardia || '', hora: serverTimestamp(),
   }))));
   return personas.map((p, i) => {
     const r = res[i];
@@ -191,6 +196,8 @@ export async function registrar(eid, personas, por, extra = {}) {
   });
 }
 export const borrarRegistro = (eid, pid) => deleteDoc(doc(fs, 'eventos', eid, 'registros', pid));
+// Datos (con DNI) de los que se registraron sin estar en el padrón · sólo la Mesa
+export const watchSinPadron = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'sinPadron'), s => cb(Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), logErr(onErr));
 
 /* ---------- sectores y tareas ---------- */
 export const watchAsignaciones = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'asignaciones'), s => cb(s.docs.map(d => { const r = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...r, hora: fecha(r.hora) || new Date() }; })), logErr(onErr));

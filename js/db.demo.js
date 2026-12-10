@@ -222,12 +222,14 @@ export async function registrar(eid, personas, por, extra = {}) {
   const out = personas.map(p => {
     if (!ev || ev.estado !== 'abierto') return { id: p.id, ok: false, error: 'Evento cerrado' };
     if (S.registros[eid][p.id]) return { id: p.id, ok: false, duplicado: true };
-    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null, movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id };
+    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null, movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id, ...(p.sinPadron ? { sinPadron: true } : {}) };
+    if (p.sinPadron && p.dni) { S.sinPadron = S.sinPadron || {}; (S.sinPadron[eid] = S.sinPadron[eid] || {})[p.id] = { dni: String(p.dni).replace(/\D/g, ''), nombre: p.nombre, baseId: p.baseId, guardia: p.guardia || '' }; }
     return { id: p.id, ok: true };
   });
   cambio(); return out;
 }
 export async function borrarRegistro(eid, pid) { delete S.registros[eid][pid]; cambio(); }
+export const watchSinPadron = (eid, cb) => sub(() => cb(JSON.parse(JSON.stringify((S.sinPadron || {})[eid] || {}))));
 
 /* ---------- sectores y tareas ---------- */
 export const watchAsignaciones = (eid, cb) => sub(() => cb(Object.entries((S.asignaciones || {})[eid] || {}).map(([id, a]) => ({ id, ...a, hora: fecha(a.hora) }))));

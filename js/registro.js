@@ -1,7 +1,7 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { $, esc, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
+import { $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
 
 import { imprimirConstancias } from './informes.js';
 
@@ -13,13 +13,55 @@ const eid = eidLink || localStorage.getItem(ULT_KEY) || '';
 if (eidLink) localStorage.setItem(ULT_KEY, eidLink);
 const app = $('#app');
 const YO_KEY = 'etac_yo';
+/* ---------- efectivos que no figuran en el padrón ---------- */
+// Se guardan en este celular sin DNI (el DNI sólo viaja a la Mesa al registrarse)
+const SP_KEY = 'etac_sin_padron';
+const guardarExtra = () => { try { localStorage.setItem(SP_KEY, JSON.stringify(Object.values(st.extra).map(({ id, nombre, baseId, guardia }) => ({ id, nombre, baseId, guardia })).slice(-40))); } catch {} };
+// Padrón público + los agregados a mano + los registrados en el evento sin padrón
+function armarPmap() {
+  const m = Object.fromEntries(st.padron.map(x => [x.id, x]));
+  Object.values(st.regs || {}).forEach(r => { if (!m[r.id] && r.sinPadron) m[r.id] = { id: r.id, nombre: r.nombre, baseId: r.baseId, nombreBusq: norm(r.nombre), sinPadron: true }; });
+  Object.values(st.extra).forEach(p => { if (!m[p.id] || m[p.id].sinPadron) m[p.id] = { ...m[p.id], ...p, nombreBusq: norm(p.nombre) }; });
+  st.pmap = m;
+}
+const limpiar = t => String(t || '').replace(/\s+/g, ' ').trim();
+function modalSinPadron(paraCompanero) {
+  const bases = st.bases.slice().sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const baseDef = paraCompanero ? st.yo?.baseId : '';
+  const m = modal(`<h2>${paraCompanero ? 'Agregar compañero' : 'Registrarme sin estar en el padrón'}</h2>
+    <div class="small muted mt8">${paraCompanero ? 'Para un compañero que no aparece en la lista.' : 'Completá tus datos.'} La Mesa de Comando lo va a ver marcado como “sin padrón”.</div>
+    <label class="field"><span class="label">DNI</span><input class="input" id="spdni" inputmode="numeric" maxlength="11" placeholder="Sin puntos" style="font-size:19px;letter-spacing:.05em"></label>
+    <label class="field"><span class="label">Apellido y nombre</span><input class="input" id="spnom" maxlength="80" autocapitalize="characters" placeholder="Ej: PÉREZ JUAN CARLOS"></label>
+    <label class="field"><span class="label">Base</span><select class="input" id="spbase"><option value="">Elegí la base…</option>${bases.map(b => `<option value="${esc(b.id)}" ${b.id === baseDef ? 'selected' : ''}>${esc(b.nombre)}</option>`).join('')}</select></label>
+    <div class="label mt16">Guardia <span class="muted2">(opcional)</span></div><div class="chips mt8" id="spg">${['A', 'B', 'C'].map(g => `<button class="chip" data-g="${g}" style="padding:9px 18px">${g}</button>`).join('')}</div>
+    <div id="sperr" class="small mt12" style="color:#f87171"></div>
+    <button class="btn red big block mt16" id="spok">${paraCompanero ? 'Agregar y marcar' : 'Continuar'}</button>`);
+  let guardia = '';
+  $('#spg', m.el).onclick = e => { const b = e.target.closest('[data-g]'); if (!b) return; guardia = guardia === b.dataset.g ? '' : b.dataset.g; m.el.querySelectorAll('#spg .chip').forEach(c => c.classList.toggle('on', c.dataset.g === guardia)); };
+  $('#spok', m.el).onclick = async () => {
+    const dni = soloDigitos($('#spdni', m.el).value), nombre = limpiar($('#spnom', m.el).value).toUpperCase(), baseId = $('#spbase', m.el).value;
+    const err = t => { $('#sperr', m.el).textContent = t; };
+    if (dni.length < 7 || dni.length > 9) return err('Escribí el DNI completo, sin puntos.');
+    if (nombre.length < 4 || !nombre.includes(' ')) return err('Escribí apellido y nombre.');
+    if (!baseId) return err('Elegí la base.');
+    const id = await personaId(dni);
+    const enPadron = st.padron.find(x => x.id === id);
+    m.close();
+    if (!enPadron) { st.extra[id] = { id, nombre, baseId, guardia, dni, sinPadron: true }; guardarExtra(); armarPmap(); }
+    else toast(`Ese DNI ya figura en el padrón: ${esc(enPadron.nombre)}`, 'info');
+    if (paraCompanero) { if (id !== st.yo.id && !st.regs[id]) st.sel.add(id); st.q2 = ''; render(); }
+    else setYo(id);
+  };
+}
 
 const st = {
   ev: undefined, bases: [], padron: [], pmap: {}, regs: {}, reps: [], cargado: { ev: false, padron: false, regs: false, bases: false },
   paso: 'buscar', q: '', q2: '', yo: null, sel: new Set(), enviando: false, resultado: null, noSoyYo: false,
   rep: null, unMis: null, asig: {}, asigCargada: false,
+  extra: {},   // personas que no figuran en el padrón (agregadas a mano en este celular)
   moviles: [], movil: null, chofer: null, verOtrasBases: false,
 };
+try { (JSON.parse(localStorage.getItem(SP_KEY) || '[]') || []).forEach(p => { if (p?.id) st.extra[p.id] = { ...p, sinPadron: true }; }); } catch {}
 const esCap = () => st.ev?.categoria === 'capacitacion';
 const SIN_MOVIL = '_sin';
 const miAsig = () => st.yo ? st.asig[st.yo.id] : null;
@@ -69,12 +111,12 @@ function regInfo(pid) {
   const por = r.porId === pid ? 'él/ella mismo/a' : (r.porNombre || 'Mesa de Comando');
   return `Ya registrado por ${esc(por.split(',')[0])} · ${hora(r.hora)}`;
 }
-const subPersona = p => `Base ${esc(baseNombre(p.baseId))}${p.guardia ? ' · Guardia ' + esc(p.guardia) : ''} · DNI ***${esc(p.dniFin)}`;
+const subPersona = p => `Base ${esc(baseNombre(p.baseId))}${p.guardia ? ' · Guardia ' + esc(p.guardia) : ''} · ${p.sinPadron ? 'sin padrón' : 'DNI ***' + esc(p.dniFin)}`;
 
 function filaPersona(p, { modo = 'buscar', marcado = false } = {}) {
   const reg = !!st.regs[p.id];
   if (modo === 'buscar') {
-    const sub = reg ? `<span style="color:#4ade80">${regInfo(p.id)}</span>` : `${p.guardia ? 'Guardia ' + esc(p.guardia) + ' · ' : ''}DNI ***${esc(p.dniFin)}`;
+    const sub = reg ? `<span style="color:#4ade80">${regInfo(p.id)}</span>` : `${p.guardia ? 'Guardia ' + esc(p.guardia) + ' · ' : ''}${p.sinPadron ? '<span style="color:#fcd34d">Sin padrón</span>' : 'DNI ***' + esc(p.dniFin)}`;
     return `<button class="item" data-pid="${p.id}">${avatar(p.nombre, col(p.baseId))}
       <div class="grow"><div class="b ellipsis">${esc(p.nombre)}</div><div class="xs muted">${sub}</div></div>
       <span class="chip xs" style="padding:4px 10px;border-color:${col(p.baseId)}66;color:${col(p.baseId)}">${esc(baseNombre(p.baseId))}</span></button>`;
@@ -91,7 +133,7 @@ async function buscar(q, excluir = new Set()) {
     return st.pmap[id] && !excluir.has(id) ? [st.pmap[id]] : [];
   }
   if (q.trim().length < 2) return [];
-  return st.padron.filter(p => !excluir.has(p.id) && coincide(p.nombreBusq, q)).slice(0, 25);
+  return Object.values(st.pmap).filter(p => !excluir.has(p.id) && coincide(p.nombreBusq || norm(p.nombre), q)).sort((a, b) => a.nombre.localeCompare(b.nombre)).slice(0, 25);
 }
 
 /* ---------- paso 1: ¿quién sos? ---------- */
@@ -115,11 +157,13 @@ async function pintarResultados() {
   if (q !== st.q) return;
   if (!q.trim()) { box.innerHTML = ''; return; }
   if (!r.length) {
-    box.innerHTML = `<div class="card pad small muted">${soloDigitos(q).length >= 7 ? 'No encontramos ese DNI en el padrón.' : q.trim().length < 2 ? 'Seguí escribiendo…' : 'No hay coincidencias.'} Si no figurás, avisale al jefe a cargo.</div>`;
+    box.innerHTML = `<div class="card pad small muted">${soloDigitos(q).length >= 7 ? 'No encontramos ese DNI en el padrón.' : q.trim().length < 2 ? 'Seguí escribiendo…' : 'No hay coincidencias.'}</div>${q.trim().length >= 2 ? botonSinPadron() : ''}`;
     return;
   }
-  box.innerHTML = `<div class="card list" style="overflow:hidden">${r.slice(0, 8).map(p => filaPersona(p)).join('')}</div>${r.length > 8 ? `<div class="xs muted mt8">Hay más resultados, seguí escribiendo…</div>` : ''}`;
+  box.innerHTML = `<div class="card list" style="overflow:hidden">${r.slice(0, 8).map(p => filaPersona(p)).join('')}</div>${r.length > 8 ? `<div class="xs muted mt8">Hay más resultados, seguí escribiendo…</div>` : ''}${botonSinPadron()}`;
 }
+
+const botonSinPadron = () => `<button class="btn ghost block mt12" data-sinpadron style="border-style:dashed">No figuro en la lista · registrarme igual</button>`;
 
 /* ---------- paso 2: compañeros ---------- */
 function totalARegistrar() { return (st.regs[st.yo.id] ? 0 : 1) + [...st.sel].filter(id => !st.regs[id]).length; }
@@ -136,6 +180,7 @@ function pasoGrupo() {
     <div class="small muted" style="margin-top:4px">Marcalos y los registrás a todos juntos. Si no, tocá el botón de abajo.</div>
     <div class="search mt12">${ic.search(18)}<input id="q2" class="input" style="font-size:15px;padding-top:10px;padding-bottom:10px" autocomplete="off" placeholder="Buscar compañero (cualquier base)" value="${esc(st.q2)}"></div>
     <div id="comp" class="mt12"></div>
+    <button class="btn ghost block mt12" data-comp-sin style="border-style:dashed">${ic.plus(16)} Agregar compañero que no está en la lista</button>
     <div class="stick">${st.regs[st.yo.id] ? `<button class="btn ghost block" data-mio style="margin-bottom:10px">${ic.back()} Volver</button>` : ''}<button class="btn red big block" id="enviar"></button></div>`;
 }
 async function pintarCompaneros() {
@@ -148,7 +193,7 @@ async function pintarCompaneros() {
   } else {
     const marcados = [...st.sel].map(id => st.pmap[id]).filter(Boolean);
     const mismaG = p => (p.guardia && p.guardia === st.yo.guardia) ? 0 : 1;
-    const misma = st.padron.filter(p => p.baseId === st.yo.baseId && !ex.has(p.id) && !st.sel.has(p.id))
+    const misma = Object.values(st.pmap).filter(p => p.baseId === st.yo.baseId && !ex.has(p.id) && !st.sel.has(p.id))
       .sort((a, b) => (!!st.regs[a.id] - !!st.regs[b.id]) || (mismaG(a) - mismaG(b)) || a.nombre.localeCompare(b.nombre));
     lista = [...marcados, ...misma].slice(0, 60);
   }
@@ -208,7 +253,7 @@ async function enviar() {
   if (!esCap() && st.paso === 'grupo') { st.movil = null; st.chofer = null; st.verOtrasBases = false; irA('movil'); return; }
   st.enviando = true; actualizarBoton(); if (st.paso === 'movil') render();
   try {
-    const personas = ids.map(id => { const p = st.pmap[id]; return { id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId) }; });
+    const personas = ids.map(id => { const p = st.pmap[id]; return { id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId), ...(p.sinPadron ? { sinPadron: true, dni: st.extra[id]?.dni || '', guardia: p.guardia || '' } : {}) }; });
     const m = st.movil && st.movil.id !== SIN_MOVIL ? st.movil : null;
     const extra = m ? { movilId: m.id, movilNombre: m.nombre, choferId: st.chofer && st.chofer !== '_otro' ? st.chofer : '' } : {};
     const res = await db.registrar(eid, personas, { id: st.yo.id, nombre: st.yo.nombre }, extra);
@@ -443,6 +488,7 @@ function bindBuscar() {
   }
   app.onclick = e => {
     if (e.target.closest('[data-instalar]')) { instalarApp(); return; }
+    if (e.target.closest('[data-sinpadron]')) { if (!st.bases.length) return toast('Esperá un momento: todavía se están cargando las bases.', 'info'); modalSinPadron(false); return; }
     const b = e.target.closest('[data-pid],[data-soy],[data-nosoy]'); if (!b) return;
     if (b.dataset.nosoy !== undefined) { st.noSoyYo = true; render(); return; }
     setYo(b.dataset.pid || b.dataset.soy);
@@ -454,6 +500,7 @@ function bindGrupo() {
   app.onclick = e => {
     if (bindComunClick(e)) return;
     if (e.target.closest('#enviar')) { enviar(); return; }
+    if (e.target.closest('[data-comp-sin]')) { modalSinPadron(true); return; }
     const c = e.target.closest('[data-comp]'); if (!c || c.disabled) return;
     const id = c.dataset.comp;
     st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id);
@@ -515,7 +562,7 @@ async function iniciar() {
   const fallo = e => pantallaError('No se pudo cargar', esc(errorMsg(e)));
   db.watchEvento(eid, ev => { const antes = st.ev; st.ev = ev; st.cargado.ev = true; (antes === undefined || !antes || antes.estado !== ev?.estado) ? render() : refrescar(); }, fallo);
   db.watchBases(b => { st.bases = b; st.cargado.bases = true; refrescar(); }, fallo);
-  db.watchPadronPublico(p => { st.padron = p.filter(x => x.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre)); st.pmap = Object.fromEntries(st.padron.map(x => [x.id, x])); st.cargado.padron = true; refrescar(); }, fallo);
+  db.watchPadronPublico(p => { st.padron = p.filter(x => x.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre)); armarPmap(); st.cargado.padron = true; refrescar(); }, fallo);
   db.watchAsignaciones(eid, a => {
     const antes = miAsig();
     st.asig = Object.fromEntries(a.map(x => [x.id, x]));
@@ -528,6 +575,6 @@ async function iniciar() {
     if (st.paso === 'mio') render();
   }, () => {});
   db.watchMoviles(m => { st.moviles = m; if (st.paso === 'movil') refrescar(); }, () => {});
-  db.watchRegistros(eid, r => { st.regs = Object.fromEntries(r.map(x => [x.id, x])); st.cargado.regs = true; refrescar(); }, fallo);
+  db.watchRegistros(eid, r => { st.regs = Object.fromEntries(r.map(x => [x.id, x])); if (st.cargado.padron) armarPmap(); st.cargado.regs = true; refrescar(); }, fallo);
 }
 iniciar();
