@@ -56,6 +56,8 @@ const ESTILO = `<style>
   .cons .cod{position:absolute;left:0;right:0;bottom:24px;text-align:center;font-size:10px;color:#666}
 </style>`;
 
+// Los avisos internos de "Reporte borrado" quedan en la bitácora del panel, pero no van en los informes
+const esInterno = b => /^Reporte borrado/i.test(String(b.texto || ''));
 const pie = () => `<div class="pie"><img src="assets/jmm.png" alt="JMM"><span>Generado el ${fechaHora(new Date())} con el Sistema de Registro de Personal de ETAC · Desarrollado por JMM Gestiones y Tecnologías · Maldonado Jorge Matias</span></div>`;
 const banda = (t1, t2, t3) => `<div class="banda"><img src="assets/etac.png" alt="ETAC"><div style="flex:1"><div class="t1">${t1}</div><div class="t2">${t2}</div><div class="t3">${t3}</div></div><img src="assets/jmm.png" alt="JMM" style="height:34px"></div>`;
 const barra = (v, max) => `<div class="bar"><i style="width:${max ? Math.round(v / max * 100) : 0}%"></i></div>`;
@@ -139,7 +141,7 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, bitacora, dota
   const tRep = TIPOS_REPORTE.filter(t => R.reportes[t.id]).map(t => `<tr><td>${esc(t.t)}</td><td style="text-align:right"><b>${R.reportes[t.id]}</b></td></tr>`).join('');
   const tTri = TRIAGE.filter(t => R.triage[t.id]).map(t => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${t.c};margin-right:6px"></span>${t.t}</td><td style="text-align:right"><b>${R.triage[t.id]}</b></td></tr>`).join('');
   const destacados = reps.filter(r => r.tipo === 'urgente' || r.triage === 'rojo' || r.tipo === 'recursos').sort((a, b) => a.hora - b.hora).slice(0, 12);
-  const crono = (bitacora || []).filter(b => op.bitacora && b.tipo !== 'llegada').slice(-30);
+  const crono = (bitacora || []).filter(b => op.bitacora && b.tipo !== 'llegada' && !esInterno(b)).slice(-30);
 
   const de = `${esc(st.user.nombre || st.user.email)} — ${esc(rolNombre(st.user.rol))}${st.user.baseId ? ' · Base ' + esc(baseNombre(st.user.baseId)) : ''}`;
   return `<div class="inf">
@@ -191,7 +193,7 @@ function htmlParteDiario(c, ev, { regs, reps, est = {}, bitacora = [] }, dia, ob
   const altas = regs.filter(r => periodosDe(r, est).some(p => p.salida === dia));
   const bajas = regs.filter(r => periodosDe(r, est).some(p => p.regreso === dia));
   const delDia = x => x.hora && isoDia(x.hora) === dia;
-  const nov = bitacora.filter(b => delDia(b) && b.tipo !== 'llegada');
+  const nov = bitacora.filter(b => delDia(b) && b.tipo !== 'llegada' && !esInterno(b));
   const rps = reps.filter(delDia);
   const porBase = {}; pres.forEach(r => porBase[r.baseId] = (porBase[r.baseId] || 0) + 1);
   const nDia = diasEntre(ev.salida, dia);
