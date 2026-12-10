@@ -267,3 +267,22 @@ export const enDespliegue = (reg, estadia) => { const p = periodosDe(reg, estadi
 export const diasDe = (reg, estadia, hasta) => periodosDe(reg, estadia).reduce((s, p) => s + diasEntre(p.salida, p.regreso || isoDia(hasta || new Date())), 0);
 // Relevo al que pertenece: 1 + recambios hechos antes de que se registrara
 export const relevoDe = (reg, ev) => 1 + (ev?.recambios || []).filter(r => reg.hora && r.hora <= reg.hora.getTime()).length;
+
+/* ---------- Personal de otras instituciones ---------- */
+export const INSTITUCIONES = ['Bomberos Voluntarios', 'PPMF', 'Defensa Civil', 'Policía', 'Salud'];
+export const BASE_EXT = { id: 'ext', nombre: 'Otras instituciones' };
+// Texto corto: "Bomberos Voluntarios · BBVV Bialet Massé"
+export const etiquetaInst = r => [r?.institucion, r?.dependencia].filter(Boolean).join(' · ');
+
+/* ---------- Punto de trabajo en el mapa ---------- */
+// Acepta "-31.41, -64.18", "-31.41 -64.18" o un link de Google Maps (@lat,lng · q=lat,lng · ll=lat,lng)
+export function leerCoordenadas(t) {
+  const s = String(t || '').trim(); if (!s) return null;
+  const m = s.match(/(?:@|[?&](?:q|ll|query|destination)=)(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/) || s.match(/^(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]), lng = Number(m[2]);
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 } : null;
+}
+export const linkComoLlegar = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+export const linkMapa = p => `https://www.google.com/maps?q=${p.lat},${p.lng}`;
+export const fmtCoord = p => `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;

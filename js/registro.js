@@ -1,7 +1,7 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
+import { INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
 
 import { imprimirConstancias } from './informes.js';
 
@@ -16,12 +16,12 @@ const YO_KEY = 'etac_yo';
 /* ---------- efectivos que no figuran en el padrón ---------- */
 // Se guardan en este celular sin DNI (el DNI sólo viaja a la Mesa al registrarse)
 const SP_KEY = 'etac_sin_padron';
-const guardarExtra = () => { try { localStorage.setItem(SP_KEY, JSON.stringify(Object.values(st.extra).map(({ id, nombre, baseId, guardia }) => ({ id, nombre, baseId, guardia })).slice(-40))); } catch {} };
+const guardarExtra = () => { try { localStorage.setItem(SP_KEY, JSON.stringify(Object.values(st.extra).map(({ id, nombre, baseId, guardia, externo, institucion, dependencia, cargo }) => ({ id, nombre, baseId, guardia, externo, institucion, dependencia, cargo })).slice(-40))); } catch {} };
 // Padrón público + los agregados a mano + los registrados en el evento sin padrón
 function armarPmap() {
   const m = Object.fromEntries(st.padron.map(x => [x.id, x]));
-  Object.values(st.regs || {}).forEach(r => { if (!m[r.id] && r.sinPadron) m[r.id] = { id: r.id, nombre: r.nombre, baseId: r.baseId, nombreBusq: norm(r.nombre), sinPadron: true }; });
-  Object.values(st.extra).forEach(p => { if (!m[p.id] || m[p.id].sinPadron) m[p.id] = { ...m[p.id], ...p, nombreBusq: norm(p.nombre) }; });
+  Object.values(st.regs || {}).forEach(r => { if (!m[r.id] && (r.sinPadron || r.externo)) m[r.id] = { id: r.id, nombre: r.nombre, baseId: r.baseId, nombreBusq: norm(r.nombre), sinPadron: !!r.sinPadron, externo: !!r.externo, institucion: r.institucion || '', dependencia: r.dependencia || '' }; });
+  Object.values(st.extra).forEach(p => { if (!m[p.id] || m[p.id].sinPadron || m[p.id].externo) m[p.id] = { ...m[p.id], ...p, nombreBusq: norm(p.nombre) }; });
   st.pmap = m;
 }
 const limpiar = t => String(t || '').replace(/\s+/g, ' ').trim();
@@ -61,7 +61,7 @@ const st = {
   extra: {},   // personas que no figuran en el padrón (agregadas a mano en este celular)
   moviles: [], movil: null, chofer: null, verOtrasBases: false,
 };
-try { (JSON.parse(localStorage.getItem(SP_KEY) || '[]') || []).forEach(p => { if (p?.id) st.extra[p.id] = { ...p, sinPadron: true }; }); } catch {}
+try { (JSON.parse(localStorage.getItem(SP_KEY) || '[]') || []).forEach(p => { if (p?.id) st.extra[p.id] = { ...p, sinPadron: !p.externo }; }); } catch {}
 const esCap = () => st.ev?.categoria === 'capacitacion';
 const SIN_MOVIL = '_sin';
 const miAsig = () => st.yo ? st.asig[st.yo.id] : null;
@@ -72,10 +72,13 @@ function tarjetaAsignacion() {
     <div class="label" style="color:#93c5fd">${ic.pin(14)} Tu asignación</div>
     ${a.sector ? `<div class="bb mt8" style="font-size:22px">${esc(a.sector)}</div>` : ''}
     ${a.tarea ? `<div class="mt8" style="font-size:16px">Tarea: <b>${esc(a.tarea)}</b></div>` : ''}
+    ${a.punto ? `<div class="mt12" style="padding:10px 12px;border-radius:12px;background:rgba(56,189,248,.12);border:1px solid #0369a1">
+      <div class="b" style="color:#7dd3fc">📍 Punto de trabajo${a.punto.nombre ? ': ' + esc(a.punto.nombre) : ''}</div><div class="xs muted mt8" style="margin-top:3px">${esc(fmtCoord(a.punto))}</div>
+      <div class="row mt8" style="gap:8px"><a class="btn red sm" target="_blank" rel="noopener" href="${linkComoLlegar(a.punto)}">Cómo llegar</a><a class="btn ghost sm" target="_blank" rel="noopener" href="${linkMapa(a.punto)}">Ver en el mapa</a><button class="btn ghost sm" data-copiar="${esc(fmtCoord(a.punto))}">Copiar</button></div></div>` : ''}
     <div class="xs muted mt8">Asignado ${hora(a.hora)} hs${a.por ? ' por ' + esc(a.por) : ''}</div></div>`;
 }
 
-const baseNombre = id => st.bases.find(b => b.id === id)?.nombre || '—';
+const baseNombre = id => id === 'ext' ? 'Otra institución' : st.bases.find(b => b.id === id)?.nombre || '—';
 const col = id => colorBase(st.bases, id);
 const listo = () => Object.values(st.cargado).every(Boolean);
 const abierto = () => st.ev?.estado === 'abierto';
@@ -111,7 +114,7 @@ function regInfo(pid) {
   const por = r.porId === pid ? 'él/ella mismo/a' : (r.porNombre || 'Mesa de Comando');
   return `Ya registrado por ${esc(por.split(',')[0])} · ${hora(r.hora)}`;
 }
-const subPersona = p => `Base ${esc(baseNombre(p.baseId))}${p.guardia ? ' · Guardia ' + esc(p.guardia) : ''} · ${p.sinPadron ? 'sin padrón' : 'DNI ***' + esc(p.dniFin)}`;
+const subPersona = p => p.externo ? esc(etiquetaInst(p)) : `Base ${esc(baseNombre(p.baseId))}${p.guardia ? ' · Guardia ' + esc(p.guardia) : ''} · ${p.sinPadron ? 'sin padrón' : 'DNI ***' + esc(p.dniFin)}`;
 
 function filaPersona(p, { modo = 'buscar', marcado = false } = {}) {
   const reg = !!st.regs[p.id];
@@ -148,7 +151,9 @@ function pasoBuscar() {
   return `${evBanner()}<div class="bb mt24" style="font-size:24px">Registrate en el operativo</div>
     <div class="small muted mt8">Escribí tu apellido o tu DNI completo</div>
     <div class="search mt16">${ic.search(20)}<input id="q" class="input" autocomplete="off" autocapitalize="off" placeholder="Ej: Pérez o 30418456" value="${esc(st.q)}"></div>
-    <div id="res" class="mt12"></div>${botonInstalar()}`;
+    <div id="res" class="mt12"></div>
+    <button class="btn ghost block mt16" data-externo style="border-color:#854d0e;color:#fcd34d">No soy de ETAC · soy de otra institución</button>
+    <div class="xs muted mt8" style="text-align:center">Bomberos Voluntarios, PPMF, Defensa Civil, Policía, Salud u otra</div>${botonInstalar()}`;
 }
 async function pintarResultados() {
   const box = $('#res'); if (!box) return;
@@ -161,6 +166,40 @@ async function pintarResultados() {
     return;
   }
   box.innerHTML = `<div class="card list" style="overflow:hidden">${r.slice(0, 8).map(p => filaPersona(p)).join('')}</div>${r.length > 8 ? `<div class="xs muted mt8">Hay más resultados, seguí escribiendo…</div>` : ''}${botonSinPadron()}`;
+}
+
+/* ---------- personal de otras instituciones (Bomberos, PPMF, Defensa Civil…) ---------- */
+function modalExterno(paraCompanero) {
+  const base = paraCompanero && st.yo?.externo ? st.yo : null;
+  let inst = base?.institucion || '';
+  const otra = inst && !INSTITUCIONES.includes(inst);
+  const m = modal(`<h2>${paraCompanero ? 'Agregar compañero' : 'Soy de otra institución'}</h2>
+    <div class="small muted mt8">Para personal que no es de ETAC y viene a colaborar.</div>
+    <div class="label mt16">Institución</div><div class="chips mt8" id="exi">${[...INSTITUCIONES, 'Otra'].map(t => `<button class="chip ${(t === 'Otra' ? otra : inst === t) ? 'on' : ''}" data-i="${esc(t)}" style="padding:9px 14px">${esc(t)}</button>`).join('')}</div>
+    <label class="field ${otra ? '' : 'hide'}" id="exotraw"><span class="label">¿Cuál?</span><input class="input" id="exotra" maxlength="60" placeholder="Ej: Cruz Roja" value="${esc(otra ? inst : '')}"></label>
+    <label class="field"><span class="label">Cuartel / dependencia</span><input class="input" id="exdep" maxlength="80" placeholder="Ej: BBVV Bialet Massé" value="${esc(base?.dependencia || '')}"></label>
+    <label class="field"><span class="label">DNI</span><input class="input" id="exdni" inputmode="numeric" maxlength="11" placeholder="Sin puntos" style="font-size:19px;letter-spacing:.05em"></label>
+    <label class="field"><span class="label">Apellido y nombre</span><input class="input" id="exnom" maxlength="80" autocapitalize="characters" placeholder="Ej: PÉREZ JUAN"></label>
+    <label class="field"><span class="label">Cargo o grado <span class="muted2">(opcional)</span></span><input class="input" id="excar" maxlength="40" placeholder="Ej: Bombero, Cabo, Brigadista"></label>
+    <div id="exerr" class="small mt12" style="color:#f87171"></div>
+    <button class="btn red big block mt16" id="exok">${paraCompanero ? 'Agregar y marcar' : 'Continuar'}</button>`);
+  $('#exi', m.el).onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; m.el.querySelectorAll('#exi .chip').forEach(c => c.classList.toggle('on', c === b)); inst = b.dataset.i === 'Otra' ? '' : b.dataset.i; $('#exotraw', m.el).classList.toggle('hide', b.dataset.i !== 'Otra'); if (b.dataset.i === 'Otra') $('#exotra', m.el).focus(); };
+  $('#exok', m.el).onclick = async () => {
+    const err = t => { $('#exerr', m.el).textContent = t; };
+    const esOtra = !$('#exotraw', m.el).classList.contains('hide');
+    const institucion = esOtra ? limpiar($('#exotra', m.el).value) : inst;
+    const dependencia = limpiar($('#exdep', m.el).value), dni = soloDigitos($('#exdni', m.el).value), nombre = limpiar($('#exnom', m.el).value).toUpperCase(), cargo = limpiar($('#excar', m.el).value);
+    if (!institucion) return err(esOtra ? 'Escribí el nombre de la institución.' : 'Elegí la institución.');
+    if (!dependencia) return err('Escribí el cuartel o la dependencia.');
+    if (dni.length < 7 || dni.length > 9) return err('Escribí el DNI completo, sin puntos.');
+    if (nombre.length < 4 || !nombre.includes(' ')) return err('Escribí apellido y nombre.');
+    const id = await personaId(dni);
+    if (st.padron.find(x => x.id === id)) { m.close(); toast('Ese DNI figura en el padrón de ETAC.', 'info'); if (paraCompanero) { if (!st.regs[id] && id !== st.yo.id) st.sel.add(id); render(); } else setYo(id); return; }
+    st.extra[id] = { id, nombre, baseId: 'ext', guardia: '', dni, externo: true, sinPadron: false, institucion, dependencia, cargo }; guardarExtra(); armarPmap();
+    m.close();
+    if (paraCompanero) { if (id !== st.yo.id && !st.regs[id]) st.sel.add(id); st.q2 = ''; render(); }
+    else setYo(id);
+  };
 }
 
 const botonSinPadron = () => `<button class="btn ghost block mt12" data-sinpadron style="border-style:dashed">No figuro en la lista · registrarme igual</button>`;
@@ -218,7 +257,37 @@ function botonMovil(m) {
     <div class="grow"><div class="bb" style="font-size:17px">${esc(m.nombre)}</div><div class="xs muted">${esc(m.tipo || '')}${fuera ? ' · Fuera de servicio' : ''}${yaN ? ` · <span style="color:#86efac">ya llegaron ${yaN}</span>` : ''}</div></div>
     ${m.baseId !== st.yo.baseId ? `<span class="xs muted">${esc(baseNombre(m.baseId))}</span>` : ''}</button>`;
 }
+function pasoMovilExterno() {
+  const ids = grupoARegistrar(); const n = ids.length;
+  const veh = st.movil && st.movil.id !== SIN_MOVIL ? st.movil.nombre : '';
+  return `${evBanner()}<div class="bb mt24" style="font-size:21px">¿En qué vehículo vinieron?</div>
+    <div class="small muted" style="margin-top:4px">Escribí la unidad de tu institución, o tocá “Vehículo particular”.</div>
+    <input class="input mt12" id="vext" maxlength="60" placeholder="Ej: Unidad 12 BBVV Cosquín" value="${esc(veh)}">
+    <div class="card list mt12" style="overflow:hidden"><button class="item" data-movil="${SIN_MOVIL}"><div class="check ${st.movil?.id === SIN_MOVIL ? 'on' : ''}">${st.movil?.id === SIN_MOVIL ? ic.check('#fff', 15) : ''}</div><div class="grow"><b>Vehículo particular / por mis medios</b></div></button></div>
+    ${veh ? `<div class="bb mt24" style="font-size:19px">¿Quién maneja?</div>
+      <div class="card list mt12" style="overflow:hidden">${ids.map(id => { const p = st.pmap[id]; const on = st.chofer === id; return `<button class="item" data-chofer="${id}"><div class="check ${on ? 'on' : ''}" style="border-radius:50%;${on ? 'background:#2563eb;border-color:#2563eb' : ''}">${on ? ic.check('#fff', 14) : ''}</div><div class="grow b">${esc(p?.nombre || '')}${id === st.yo.id ? ' <span class="xs muted">(yo)</span>' : ''}</div></button>`; }).join('')}
+        <button class="item" data-chofer="_otro"><div class="check ${st.chofer === '_otro' ? 'on' : ''}" style="border-radius:50%">${st.chofer === '_otro' ? ic.check('#fff', 14) : ''}</div><div class="grow small muted">Maneja otra persona</div></button></div>` : ''}
+    <div class="stick"><button class="btn ghost block" data-volver-grupo style="margin-bottom:10px">${ic.back()} Volver</button><button class="btn red big block" id="enviar2" ${!st.movil || (veh && !st.chofer) || st.enviando ? 'disabled' : ''}>${st.enviando ? 'Registrando…' : !st.movil ? 'Escribí el vehículo' : veh && !st.chofer ? 'Indicá quién maneja' : `${ic.users()} Registrar ${n} persona${n > 1 ? 's' : ''}`}</button></div>`;
+}
+function modalMovilNuevo() {
+  let tipo = 'Simple';
+  const m = modal(`<h2>Mi móvil no está en la lista</h2><div class="small muted mt8">Escribí el número. La Mesa lo va a ver como móvil nuevo de Base ${esc(baseNombre(st.yo.baseId))}.</div>
+    <label class="field"><span class="label">Número de móvil</span><input class="input" id="mnnum" inputmode="numeric" maxlength="10" placeholder="Ej: 447" style="font-size:20px"></label>
+    <div class="label mt16">Tipo</div><div class="chips mt8" id="mntipo">${['Simple', 'Kit', 'Otro'].map(t => `<button class="chip ${t === tipo ? 'on' : ''}" data-t="${t}" style="padding:9px 18px">${t}</button>`).join('')}</div>
+    <div id="mnerr" class="small mt12" style="color:#f87171"></div><button class="btn red big block mt16" id="mnok">Usar este móvil</button>`);
+  $('#mntipo', m.el).onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; tipo = b.dataset.t; m.el.querySelectorAll('#mntipo .chip').forEach(c => c.classList.toggle('on', c === b)); };
+  $('#mnok', m.el).onclick = () => {
+    const num = limpiar($('#mnnum', m.el).value).replace(/^m[oó]vil\s*/i, '');
+    if (!num || num.length > 10) return $('#mnerr', m.el).textContent = 'Escribí el número del móvil.';
+    const nombre = 'Móvil ' + num;
+    const ya = st.moviles.find(x => x.baseId === st.yo.baseId && norm(x.nombre) === norm(nombre));
+    m.close();
+    st.movil = ya && ya.estado !== 'fuera_servicio' ? ya : { id: `nuevo-${st.yo.baseId}-${norm(num).replace(/\s+/g, '')}`, nombre, tipo, nuevo: true, baseId: st.yo.baseId };
+    st.chofer = null; render();
+  };
+}
 function pasoMovil() {
+  if (st.yo?.externo) return pasoMovilExterno();
   const ids = grupoARegistrar();
   const propios = st.moviles.filter(m => m.baseId === st.yo.baseId).sort((a, b) => (a.estado === 'fuera_servicio') - (b.estado === 'fuera_servicio') || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   const otros = st.moviles.filter(m => m.baseId !== st.yo.baseId && m.estado !== 'fuera_servicio').sort((a, b) => baseNombre(a.baseId).localeCompare(baseNombre(b.baseId)) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
@@ -228,16 +297,26 @@ function pasoMovil() {
     <div class="small muted" style="margin-top:4px">${n === 1 ? 'Elegí tu móvil.' : `Se registra a los ${n} con el mismo móvil.`}</div>
     <div class="card list mt12" style="overflow:hidden">${propios.map(botonMovil).join('') || `<div class="item small muted">No hay móviles cargados para Base ${esc(baseNombre(st.yo.baseId))}.</div>`}</div>
     ${otros.length ? (st.verOtrasBases || (st.movil && st.movil.baseId && st.movil.baseId !== st.yo.baseId) ? `<div class="label mt16">Móviles de otras bases</div><div class="card list mt8" style="overflow:hidden">${otros.map(botonMovil).join('')}</div>` : `<button class="small muted mt12" data-otras style="text-decoration:underline">Vine en un móvil de otra base</button>`) : ''}
+    ${st.movil?.nuevo ? `<div class="card mt12" style="padding:12px 14px;border-color:#2563eb;background:rgba(29,78,216,.18)"><b>${esc(st.movil.nombre)}</b> <span class="xs muted">· ${esc(st.movil.tipo)} · móvil nuevo</span></div>` : ''}
+    <button class="btn ghost block mt12" data-movnuevo style="border-style:dashed">Mi móvil no está en la lista</button>
     <div class="card list mt12" style="overflow:hidden"><button class="item" data-movil="${SIN_MOVIL}" style="${sinM ? 'background:rgba(255,255,255,.06);outline:2px solid #71717a;outline-offset:-2px' : ''}"><div class="check ${sinM ? 'on' : ''}">${sinM ? ic.check('#fff', 15) : ''}</div><div class="grow"><b>Vehículo particular / por mis medios</b><div class="xs muted">No vinieron en un móvil de ETAC</div></div></button></div>
     ${st.movil && !sinM ? `<div class="bb mt24" style="font-size:19px">¿Quién maneja el ${esc(st.movil.nombre)}?</div>
       <div class="card list mt12" style="overflow:hidden">${ids.map(id => { const p = st.pmap[id]; const on = st.chofer === id; return `<button class="item" data-chofer="${id}"><div class="check ${on ? 'on' : ''}" style="border-radius:50%;${on ? 'background:#2563eb;border-color:#2563eb' : ''}">${on ? ic.check('#fff', 14) : ''}</div><div class="grow b">${esc(p?.nombre || '')}${id === st.yo.id ? ' <span class="xs muted">(yo)</span>' : ''}</div></button>`; }).join('')}
         <button class="item" data-chofer="_otro"><div class="check ${st.chofer === '_otro' ? 'on' : ''}" style="border-radius:50%">${st.chofer === '_otro' ? ic.check('#fff', 14) : ''}</div><div class="grow small muted">El chofer ya está registrado o no está en esta lista</div></button></div>` : ''}
     <div class="stick"><button class="btn ghost block" data-volver-grupo style="margin-bottom:10px">${ic.back()} Volver</button><button class="btn red big block" id="enviar2" ${!st.movil || (!sinM && !st.chofer) || st.enviando ? 'disabled' : ''}>${st.enviando ? 'Registrando…' : !st.movil ? 'Elegí el móvil' : !sinM && !st.chofer ? 'Indicá quién maneja' : `${ic.users()} Registrar ${n} efectivo${n > 1 ? 's' : ''}`}</button></div>`;
 }
+function actualizarMovilBtn() {
+  const b = $('#enviar2'); if (!b) return; const n = grupoARegistrar().length; const veh = st.movil && st.movil.id !== SIN_MOVIL;
+  b.disabled = !st.movil || (veh && !st.chofer) || st.enviando;
+  b.innerHTML = !st.movil ? 'Escribí el vehículo' : veh && !st.chofer ? 'Indicá quién maneja' : `${ic.users()} Registrar ${n} persona${n > 1 ? 's' : ''}`;
+}
 function bindMovil() {
+  const vx = $('#vext');
+  if (vx) vx.oninput = () => { const t = limpiar(vx.value); const antes = !!(st.movil && st.movil.id !== SIN_MOVIL); st.movil = t ? { id: 'ext-' + norm(t).replace(/\s+/g, '-').slice(0, 40), nombre: t } : null; if (antes !== !!t) { const y = scrollY; render(); scrollTo(0, y); const v = $('#vext'); v.focus(); v.setSelectionRange(v.value.length, v.value.length); } else actualizarMovilBtn(); };
   app.onclick = e => {
     if (bindComunClick(e)) return;
     if (e.target.closest('[data-otras]')) { st.verOtrasBases = true; render(); return; }
+    if (e.target.closest('[data-movnuevo]')) { modalMovilNuevo(); return; }
     if (e.target.closest('[data-volver-grupo]')) { irA('grupo'); return; }
     const mv = e.target.closest('[data-movil]'); if (mv && !mv.disabled) { const id = mv.dataset.movil; st.movil = id === SIN_MOVIL ? { id: SIN_MOVIL } : st.moviles.find(m => m.id === id); if (st.movil.id !== SIN_MOVIL && grupoARegistrar().length === 1 && !st.chofer) st.chofer = null; const y = scrollY; render(); scrollTo(0, y); return; }
     const ch = e.target.closest('[data-chofer]'); if (ch) { st.chofer = ch.dataset.chofer; const y = scrollY; render(); scrollTo(0, y); return; }
@@ -253,9 +332,9 @@ async function enviar() {
   if (!esCap() && st.paso === 'grupo') { st.movil = null; st.chofer = null; st.verOtrasBases = false; irA('movil'); return; }
   st.enviando = true; actualizarBoton(); if (st.paso === 'movil') render();
   try {
-    const personas = ids.map(id => { const p = st.pmap[id]; return { id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId), ...(p.sinPadron ? { sinPadron: true, dni: st.extra[id]?.dni || '', guardia: p.guardia || '' } : {}) }; });
+    const personas = ids.map(id => { const p = st.pmap[id]; return { id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId), ...(p.sinPadron ? { sinPadron: true, dni: st.extra[id]?.dni || '', guardia: p.guardia || '' } : {}), ...(p.externo ? { externo: true, baseNombre: p.institucion || 'Otra institución', dni: st.extra[id]?.dni || '', institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}) }; });
     const m = st.movil && st.movil.id !== SIN_MOVIL ? st.movil : null;
-    const extra = m ? { movilId: m.id, movilNombre: m.nombre, choferId: st.chofer && st.chofer !== '_otro' ? st.chofer : '' } : {};
+    const extra = m ? { movilId: m.id, movilNombre: m.nombre, ...(m.tipo && m.nuevo ? { movilTipo: m.tipo } : {}), choferId: st.chofer && st.chofer !== '_otro' ? st.chofer : '' } : {};
     const res = await db.registrar(eid, personas, { id: st.yo.id, nombre: st.yo.nombre }, extra);
     localStorage.setItem(YO_KEY, st.yo.id);
     st.resultado = { res, hora: new Date(), movil: m?.nombre || '' };
@@ -317,7 +396,7 @@ function pedirConstancia() {
     <input class="input mt16" id="cdni" inputmode="numeric" maxlength="11" placeholder="DNI sin puntos" style="font-size:20px;letter-spacing:.06em;text-align:center">
     <div id="cerr" class="small mt8" style="color:#f87171"></div>
     <button class="btn red big block mt12" id="cok">Generar constancia</button><button class="btn ghost block mt8" id="csin">Generar sin DNI</button>`);
-  const gen = dni => { m.close(); imprimirConstancias(st.ev, [{ id: st.yo.id, nombre: st.yo.nombre, dni, baseNombre: baseNombre(st.yo.baseId) }]); };
+  const gen = dni => { m.close(); imprimirConstancias(st.ev, [{ id: st.yo.id, nombre: st.yo.nombre, dni, baseNombre: baseNombre(st.yo.baseId), institucion: st.yo.externo ? etiquetaInst(st.yo) : '' }]); };
   $('#cok', m.el).onclick = async () => {
     const d = soloDigitos($('#cdni', m.el).value);
     if (d.length < 7 || await personaId(d) !== st.yo.id) return $('#cerr', m.el).textContent = 'El DNI no coincide con tu ficha del padrón.';
@@ -384,7 +463,7 @@ function textoWhatsApp(r) {
   if (r.lugar.trim()) l.push(`*Lugar:* ${r.lugar.trim()}`);
   if (r.geo) l.push(`*GPS:* ${r.geo.lat},${r.geo.lng} (±${Math.round(r.geo.acc)} m) https://maps.google.com/?q=${r.geo.lat},${r.geo.lng}`);
   l.push(`*Efectivo:* ${st.yo.nombre} · Base ${baseNombre(st.yo.baseId)}${st.yo.guardia ? ' · Guardia ' + st.yo.guardia : ''}`);
-  const a = miAsig(); if (a) l.push(`*Asignado a:* ${[a.sector, a.tarea].filter(Boolean).join(' · ')}`);
+  const a = miAsig(); if (a) l.push(`*Asignado a:* ${[a.sector, a.tarea, a.punto ? 'punto ' + fmtCoord(a.punto) : ''].filter(Boolean).join(' · ')}`);
   l.push(`*Hora:* ${hora(new Date())} hs`);
   l.push(`_(También queda cargado en la app de ETAC)_`);
   return l.join('\n');
@@ -488,6 +567,7 @@ function bindBuscar() {
   }
   app.onclick = e => {
     if (e.target.closest('[data-instalar]')) { instalarApp(); return; }
+    if (e.target.closest('[data-externo]')) { modalExterno(false); return; }
     if (e.target.closest('[data-sinpadron]')) { if (!st.bases.length) return toast('Esperá un momento: todavía se están cargando las bases.', 'info'); modalSinPadron(false); return; }
     const b = e.target.closest('[data-pid],[data-soy],[data-nosoy]'); if (!b) return;
     if (b.dataset.nosoy !== undefined) { st.noSoyYo = true; render(); return; }
@@ -500,7 +580,7 @@ function bindGrupo() {
   app.onclick = e => {
     if (bindComunClick(e)) return;
     if (e.target.closest('#enviar')) { enviar(); return; }
-    if (e.target.closest('[data-comp-sin]')) { modalSinPadron(true); return; }
+    if (e.target.closest('[data-comp-sin]')) { st.yo.externo ? modalExterno(true) : modalSinPadron(true); return; }
     const c = e.target.closest('[data-comp]'); if (!c || c.disabled) return;
     const id = c.dataset.comp;
     st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id);
@@ -515,6 +595,7 @@ function bindComunClick(e) {
   if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', frases: [], lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
   if (e.target.closest('[data-comp-add]')) { irA('grupo'); return true; }
   if (e.target.closest('[data-constancia]')) { pedirConstancia(); return true; }
+  const cp = e.target.closest('[data-copiar]'); if (cp) { navigator.clipboard?.writeText(cp.dataset.copiar).then(() => toast('Coordenadas copiadas'), () => {}); return true; }
   if (e.target.closest('[data-instalar]')) { instalarApp(); return true; }
   if (e.target.closest('[data-otro]')) { localStorage.removeItem(ULT_KEY); location.href = 'registro.html'; return true; }
   return false;
@@ -567,9 +648,9 @@ async function iniciar() {
     const antes = miAsig();
     st.asig = Object.fromEntries(a.map(x => [x.id, x]));
     const ahora = miAsig();
-    if (st.asigCargada && st.yo && JSON.stringify([antes?.sector, antes?.tarea]) !== JSON.stringify([ahora?.sector, ahora?.tarea])) {
+    if (st.asigCargada && st.yo && JSON.stringify([antes?.sector, antes?.tarea, antes?.punto]) !== JSON.stringify([ahora?.sector, ahora?.tarea, ahora?.punto])) {
       try { navigator.vibrate && navigator.vibrate([250, 120, 250, 120, 400]); } catch {}
-      toast(ahora ? `<b>Nueva asignación</b><div class="small">${esc([ahora.sector, ahora.tarea].filter(Boolean).join(' · '))}</div>` : 'Te quitaron la asignación de sector', 'info', 9000);
+      toast(ahora ? `<b>Nueva asignación</b><div class="small">${esc([ahora.sector, ahora.tarea, ahora.punto ? 'punto en el mapa' : ''].filter(Boolean).join(' · '))}</div>` : 'Te quitaron la asignación de sector', 'info', 9000);
     }
     st.asigCargada = true;
     if (st.paso === 'mio') render();

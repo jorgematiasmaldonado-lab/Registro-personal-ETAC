@@ -222,8 +222,8 @@ export async function registrar(eid, personas, por, extra = {}) {
   const out = personas.map(p => {
     if (!ev || ev.estado !== 'abierto') return { id: p.id, ok: false, error: 'Evento cerrado' };
     if (S.registros[eid][p.id]) return { id: p.id, ok: false, duplicado: true };
-    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null, movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id, ...(p.sinPadron ? { sinPadron: true } : {}) };
-    if (p.sinPadron && p.dni) { S.sinPadron = S.sinPadron || {}; (S.sinPadron[eid] = S.sinPadron[eid] || {})[p.id] = { dni: String(p.dni).replace(/\D/g, ''), nombre: p.nombre, baseId: p.baseId, guardia: p.guardia || '' }; }
+    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null, movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id, ...(p.sinPadron ? { sinPadron: true } : {}), ...(p.externo ? { externo: true, institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}), ...(extra.movilTipo ? { movilTipo: extra.movilTipo } : {}) };
+    if ((p.sinPadron || p.externo) && p.dni) { S.sinPadron = S.sinPadron || {}; (S.sinPadron[eid] = S.sinPadron[eid] || {})[p.id] = { dni: String(p.dni).replace(/\D/g, ''), nombre: p.nombre, baseId: p.baseId, guardia: p.guardia || '', ...(p.externo ? { externo: true, institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}) }; }
     return { id: p.id, ok: true };
   });
   cambio(); return out;
@@ -235,7 +235,7 @@ export const watchSinPadron = (eid, cb) => sub(() => cb(JSON.parse(JSON.stringif
 export const watchAsignaciones = (eid, cb) => sub(() => cb(Object.entries((S.asignaciones || {})[eid] || {}).map(([id, a]) => ({ id, ...a, hora: fecha(a.hora) }))));
 export async function asignar(eid, pids, a, por) {
   S.asignaciones = S.asignaciones || {}; const m = S.asignaciones[eid] = S.asignaciones[eid] || {};
-  pids.forEach(pid => { if (!a.sector && !a.tarea) delete m[pid]; else m[pid] = { sector: a.sector || '', tarea: a.tarea || '', det: a.det || {}, por: por || '', hora: new Date().toISOString() }; });
+  pids.forEach(pid => { if (!a.sector && !a.tarea && !a.punto) delete m[pid]; else m[pid] = { sector: a.sector || '', tarea: a.tarea || '', det: a.det || {}, punto: a.punto || null, por: por || '', hora: new Date().toISOString() }; });
   cambio();
 }
 export async function setSectoresEvento(eid, sectores) { S.eventos[eid].sectores = sectores; cambio(); }

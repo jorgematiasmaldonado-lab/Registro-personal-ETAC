@@ -61,6 +61,15 @@ Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o
 ## Efectivos que no figuran en el padrón
 Si alguien no aparece al buscar, toca **“No figuro en la lista · registrarme igual”** y completa DNI, apellido y nombre, base y guardia (opcional). También se puede agregar así a un compañero desde el paso de compañeros. En el panel aparece con la marca **SIN PADRÓN**; tocándola, el jefe de esa base (o la Dirección) lo suma al padrón con un toque. El DNI queda en `eventos/{codigo}/sinPadron`, visible sólo para la Mesa.
 
+## Personal de otras instituciones
+En la primera pantalla, **“No soy de ETAC · soy de otra institución”**: Bomberos Voluntarios, PPMF, Defensa Civil, Policía, Salud u otra (se escribe). Pide cuartel o dependencia, DNI (obligatorio), apellido y nombre y cargo opcional. Puede sumar compañeros de su institución, indicar su vehículo como texto y mandar reportes. En el panel se ven aparte (“32 ETAC + 8 otras inst.”, tarjeta “Otras instituciones”) y el informe ejecutivo trae la sección “Apoyo de otras instituciones”. No entran al padrón de ETAC.
+
+## Móviles que no están cargados
+En el paso del móvil, **“Mi móvil no está en la lista”**: número y tipo. En el panel sale como MÓVIL NUEVO y el jefe de esa base lo suma al padrón de móviles con un toque.
+
+## Punto de trabajo en el mapa
+Al asignar sector o tarea, la Mesa puede marcar un **punto en el mapa** (tocando el mapa, pegando coordenadas o un link de Google Maps). El efectivo lo ve en su tarjeta con **Cómo llegar**, y el mapa del panel muestra los puntos asignados.
+
 ## Móviles y dotaciones
 - En **Padrón y móviles → Móviles** cada base carga sus móviles: número, tipo (Simple, Kit…), estado (en servicio / fuera de servicio) y patente opcional. Se cargan a mano o con una planilla Excel/CSV (columnas Móvil, Tipo, Estado, Patente, Base).
 - Al registrarse, el efectivo marca a su dotación y después elige **en qué móvil vinieron** y **quién maneja**. Los móviles fuera de servicio aparecen pero no se pueden elegir. También existe “vehículo particular / por mis medios”.

@@ -8,7 +8,7 @@ import {
   BASES_ETAC, ROLES, ROLES_GLOBALES, rolNombre, GUARDIAS, guardiaDeTurno, diaTurno, isoDia, TRIAGE, TIPOS_REPORTE, tipoRep, triageDe, beep,
   normalizarWA, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable,
   SECTORES_NUM, SUBSECTORES, PARTES_INCENDIO, CARDINALES, TAREAS, etiquetaSector, colorTexto,
-  BASE_ETAC, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
+  BASE_ETAC, BASE_EXT, etiquetaInst, leerCoordenadas, fmtCoord, linkMapa, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
 } from './util.js';
 import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
@@ -27,8 +27,10 @@ const esAdmin = () => st.user?.rol === 'admin';
 const puedeBase = baseId => esDirector() || (st.user && st.user.baseId === baseId);
 // Un evento lo maneja su base, la Dirección o (en despliegues) el usuario designado como responsable
 const puedeEv = ev => !!ev && (puedeBase(ev.baseId) || (!!ev.responsableUid && ev.responsableUid === st.user?.uid));
-const baseNombre = id => id === BASE_ETAC.id ? BASE_ETAC.nombre : st.bases.find(b => b.id === id)?.nombre || '—';
-const col = id => colorBase(st.bases, id);
+const baseNombre = id => id === BASE_ETAC.id ? BASE_ETAC.nombre : id === BASE_EXT.id ? BASE_EXT.nombre : st.bases.find(b => b.id === id)?.nombre || '—';
+const col = id => id === BASE_EXT.id ? '#d97706' : colorBase(st.bases, id);
+// Base o institución de un registro, para mostrar
+const origen = r => r.externo ? etiquetaInst(r) || r.institucion || 'Otra institución' : (baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre);
 
 /* =========================================================
    SESIÓN Y DATOS
@@ -314,7 +316,7 @@ function vistaPanel(root, eid) {
   root.innerHTML = `<div id="phead"><div class="spinner"></div></div><div id="pbody"></div>`;
   let sp = {};   // registrados sin padrón: {pid: {dni, nombre, baseId, guardia}}
   const guardiaDe = id => st.pmap[id]?.guardia || sp[id]?.guardia || '';
-  const sinPadron = () => regs.filter(r => r.sinPadron && !st.pmap[r.id]);
+  const sinPadron = () => regs.filter(r => r.sinPadron && !r.externo && !st.pmap[r.id]);
   function modalSinPadron() {
     const l = sinPadron();
     const m = modal(`<h2>Registrados sin padrón</h2><div class="small muted mt8">Se registraron con su DNI aunque no figuraban en el padrón. Podés sumarlos al padrón de su base con un toque.</div>
@@ -326,7 +328,7 @@ function vistaPanel(root, eid) {
       const lista = l.filter(r => sp[r.id]?.dni && puedeBase(r.baseId)).map(r => ({ id: r.id, dni: sp[r.id].dni, nombre: r.nombre, baseId: r.baseId, guardia: sp[r.id].guardia || '' }));
       b.disabled = true; b.textContent = 'Agregando…';
       try { await db.importarPadron(lista); m.close(); toast(`${lista.length} efectivo${lista.length === 1 ? '' : 's'} agregado${lista.length === 1 ? '' : 's'} al padrón`); }
-      catch (er) { toast(errorMsg(er), 'err'); b.disabled = false; }
+      catch (er) { toast(esc(errorMsg(er)), 'err'); b.disabled = false; }
     };
   }
   const turno = () => guardiaDeTurno(st.config?.turnoRef);
@@ -364,6 +366,7 @@ function vistaPanel(root, eid) {
         ${esDes() ? `<div class="card pad"><div class="label" style="margin-bottom:10px">Relevos</div><div id="prel"></div></div>` : ''}
         ${esCap() ? '' : `<div class="card pad"><div class="row" style="margin-bottom:10px"><div class="label">Móviles y dotaciones</div><span class="xs muted right" id="pmovn"></span></div><div id="pmov"></div></div>`}
         <div class="card pad"><div class="label" style="margin-bottom:10px">Por base</div><div id="pbases"></div></div>
+        <div class="card pad hide" id="pextc" style="border-color:#854d0e"><div class="label" style="margin-bottom:10px;color:#fcd34d">Otras instituciones</div><div id="pext"></div></div>
         ${esCap() ? '' : `<div class="card pad"><div class="label" style="margin-bottom:10px">Por sector</div><div id="psect"></div></div>`}
         <div class="card pad"><div class="label" style="margin-bottom:10px">Por guardia</div><div id="pguard"></div></div>
         <div class="card pad row" id="pqr" style="gap:14px;cursor:pointer" data-a="qr"></div>
@@ -416,10 +419,16 @@ function vistaPanel(root, eid) {
     if (esDes()) pintarRelevos();
     $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">Día ${diasEntre(ev.salida, isoDia(hasta()))}</span>` : `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
     const nsp = sinPadron().length;
+    const nex = regs.filter(r => r.externo).length;
+    if (nex) $('#psub').insertAdjacentHTML('afterbegin', `<button class="chip" data-fb="ext" style="color:#fcd34d;border-color:#854d0e">${regs.length - nex} ETAC + ${nex} otras inst.</button>`);
     if (nsp) $('#psub').insertAdjacentHTML('beforeend', `<button class="chip" data-sinpad style="color:#fcd34d;border-color:#a16207">${nsp} sin padrón</button>`);
     const cnt = {}; regs.forEach(r => cnt[r.baseId] = (cnt[r.baseId] || 0) + 1);
     const max = Math.max(1, ...Object.values(cnt));
-    const lista = [...st.bases].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0) || a.nombre.localeCompare(b.nombre));
+    const lista = [...st.bases, ...(cnt.ext ? [BASE_EXT] : [])].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0) || a.nombre.localeCompare(b.nombre));
+    const ext = regs.filter(r => r.externo);
+    $('#pextc')?.classList.toggle('hide', !ext.length);
+    if ($('#pext')) { const gi = {}; ext.forEach(r => { const k = etiquetaInst(r) || 'Otra institución'; gi[k] = (gi[k] || 0) + 1; }); const mx = Math.max(1, ...Object.values(gi));
+      $('#pext').innerHTML = Object.entries(gi).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="baserow" style="cursor:default"><span class="n ellipsis" title="${esc(k)}" style="width:170px">${esc(k)}</span><div class="bar"><div style="width:${v / mx * 100}%;background:#d97706"></div></div><b>${v}</b></div>`).join(''); }
     $('#pbases').innerHTML = lista.map(b => `<button class="baserow" data-fb="${b.id}" style="${fb && fb !== b.id ? 'opacity:.35' : ''}"><span class="n ellipsis">${esc(b.nombre)}</span><div class="bar"><div style="width:${(cnt[b.id] || 0) / max * 100}%;background:${col(b.id)}"></div></div><b>${cnt[b.id] || 0}</b></button>`).join('') || '<div class="muted small">Sin bases cargadas.</div>';
     pintarMoviles();
     const cs = {}; let sinS = 0; regs.forEach(r => { const a = asig[r.id]; if (a?.sector) cs[a.sector] = (cs[a.sector] || 0) + 1; else sinS++; });
@@ -455,7 +464,7 @@ function vistaPanel(root, eid) {
       return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}${des && !activo(r) ? ';opacity:.55' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${des ? `<span class="xs">${fecha(r.hora).slice(0, 5)}</span><br>` : ''}${hora(r.hora)}</td>
         <td><div class="row" style="gap:10px">${avatar(r.nombre, col(r.baseId))}<span class="b">${esc(r.nombre)}</span>${r.sinPadron && !st.pmap[r.id] ? '<button class="tag" data-sinpad style="background:#a16207;border:0;cursor:pointer" title="Se registró sin figurar en el padrón">SIN PADRÓN</button>' : ''}${nuevo ? '<span class="tag">NUEVO</span>' : ''}${r.pendiente ? '<span class="tag gray">enviando</span>' : ''}</div></td>
         <td class="col-m-hide" style="color:#c4c4cc">${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td>
-        <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre)}</span></td>
+        <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(origen(r))}</span>${r.externo ? `<div class="xs" style="color:#fcd34d">${esc(r.cargo || 'Otra institución')}</div>` : ''}</td>
         <td>${g ? `<span class="gchip ${g === t ? 'turno' : ''}" title="${g === t ? 'De turno' : t ? 'De franco' : ''}">${g}</span>${t && g !== t ? ' <span class="xs muted col-m-hide">franco</span>' : ''}` : '<span class="muted">—</span>'}</td>
         ${des ? (() => { const pe = periodosDe(r, est), u = pe[pe.length - 1], d = diasDe(r, est, hasta()); return `<td><button ${puede ? `data-fechas="${r.id}"` : 'disabled'} style="text-align:left"><span style="white-space:nowrap"><b style="font-size:16px">${d}</b> <span class="xs muted">día${d === 1 ? '' : 's'}</span></span><div class="xs" style="white-space:nowrap;color:${u.regreso ? '#9a9aa3' : '#fcd34d'}">${u.regreso ? 'Volvió ' + fmtDia(u.regreso).slice(0, 5) : 'R' + relevoDe(r, ev) + ' · salió ' + fmtDia(u.salida).slice(0, 5)}</div></button></td>`; })() : ''}
         ${cap ? '' : `<td>${r.movilId ? `<button data-fm="${esc(r.movilId)}" style="text-align:left"><b>${esc(String(r.movilNombre || '').replace(/^Móvil\s*/i, ''))}</b>${r.chofer ? ' <span class="tag" style="background:#1e3a8a">CHOFER</span>' : ''}</button>` : '<span class="muted xs">—</span>'}</td>`}
@@ -500,7 +509,7 @@ function vistaPanel(root, eid) {
     if (!feIni) { feIni = true; if (ev.estado !== 'abierto') fe = ''; }
     const clave = `${ev.categoria}|${ev.estado}`;
     if (!$('#pcount') || $('#pbody').dataset.cap !== clave) { esqueleto(); $('#pbody').dataset.cap = clave; }
-    resumen(); filas(); reportes(); pintarBitacora(); if (mapa) mapa.pintar(reps);
+    resumen(); filas(); reportes(); pintarBitacora(); vistaRepsCache = reps; if (mapa) { mapa.pintar(reps); mapa.puntos?.(asig, regs); }
   }
 
   /* ---------- DESPLIEGUE: relevos, recambio y fechas ---------- */
@@ -593,23 +602,33 @@ function vistaPanel(root, eid) {
     $('#pmovn').textContent = nm ? `${nm} móvil${nm > 1 ? 'es' : ''}` : '';
     box.innerHTML = d.length ? d.map(x => {
       const ch = x.regs.find(r => r.chofer); const e = EST_MOV[movEst[x.id]?.estado || 'operativo'];
-      const tipo = st.mmap[x.id]?.tipo;
+      const tipo = st.mmap[x.id]?.tipo || x.regs.find(r => r.movilTipo)?.movilTipo;
+      const nuevo = esMovilNuevo(x);
       return `<button data-movil="${esc(x.id)}" style="display:flex;width:100%;gap:10px;align-items:center;text-align:left;padding:7px 4px;border-bottom:1px solid #1f1f24;${fm && fm !== x.id ? 'opacity:.4' : ''}">
         ${x.id !== '-' ? `<span title="${e[0]}" style="width:9px;height:9px;border-radius:50%;background:${e[1]};flex:none"></span>` : '<span style="width:9px;flex:none"></span>'}
-        <div style="flex:1;min-width:0"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-size:14.5px">${esc(x.nombre)}</b>${tipo ? ` <span class="xs muted">${esc(tipo)}</span>` : ''}${x.id !== '-' && e[0] !== 'Operativo' ? ` <span class="xs" style="color:${e[1]};font-weight:700">${e[0]}</span>` : ''}</div>
+        <div style="flex:1;min-width:0"><div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><b style="font-size:14.5px">${esc(x.nombre)}</b>${tipo ? ` <span class="xs muted">${esc(tipo)}</span>` : ''}${nuevo ? ' <span class="tag" style="background:#2563eb">MÓVIL NUEVO</span>' : ''}${x.id.startsWith('ext-') ? ' <span class="tag" style="background:#a16207">OTRA INST.</span>' : ''}${x.id !== '-' && e[0] !== 'Operativo' ? ` <span class="xs" style="color:${e[1]};font-weight:700">${e[0]}</span>` : ''}</div>
         ${x.id !== '-' ? `<div class="xs muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ch ? 'Chofer: ' + esc(ch.nombre) : 'Sin chofer indicado'}</div>` : ''}</div>
         <b style="font-size:17px;flex:none" title="Dotación">${x.regs.length}</b></button>`;
     }).join('') : '<div class="muted small">Todavía no llegó ningún móvil.</div>';
   }
+  // Móvil que el efectivo escribió a mano y todavía no está en el padrón de móviles
+  const esMovilNuevo = x => x.id.startsWith('nuevo-') && !st.moviles.some(m => m.baseId === x.regs[0]?.baseId && norm(m.nombre) === norm(x.nombre));
   function modalMovil(mid) {
     const x = dotaciones().find(d => d.id === mid); if (!x) return;
     const ch = x.regs.find(r => r.chofer); const actual = movEst[mid]?.estado || 'operativo'; const info = st.mmap[mid];
     const m = modal(`<h2>${esc(x.nombre)}</h2><div class="small muted mt8">${info ? esc([info.tipo, info.patente, 'Base ' + baseNombre(info.baseId)].filter(Boolean).join(' · ')) : ''}</div>
       ${mid !== '-' ? `<div class="label mt20">Estado en el operativo</div><div class="chips mt8">${Object.entries(EST_MOV).map(([k, [t, c]]) => `<button class="chip ${actual === k ? 'on' : ''}" data-me="${k}" style="${actual === k ? `background:${c};border-color:${c}` : ''}">${t}</button>`).join('')}</div>` : ''}
       <div class="label mt20">Dotación (${x.regs.length})</div>
-      <div class="card list mt8" style="overflow:hidden">${x.regs.map(r => `<div class="item" style="padding:9px 12px">${avatar(r.nombre, col(r.baseId))}<div class="grow"><b>${esc(r.nombre)}</b><div class="xs muted">Base ${esc(baseNombre(r.baseId))}${asig[r.id]?.sector ? ' · ' + esc(asig[r.id].sector) : ''}</div></div>${r.chofer ? '<span class="tag" style="background:#1e3a8a">CHOFER</span>' : ''}</div>`).join('')}</div>
+      <div class="card list mt8" style="overflow:hidden">${x.regs.map(r => `<div class="item" style="padding:9px 12px">${avatar(r.nombre, col(r.baseId))}<div class="grow"><b>${esc(r.nombre)}</b><div class="xs muted">${esc(origen(r))}${asig[r.id]?.sector ? ' · ' + esc(asig[r.id].sector) : ''}</div></div>${r.chofer ? '<span class="tag" style="background:#1e3a8a">CHOFER</span>' : ''}</div>`).join('')}</div>
+      ${esMovilNuevo(x) ? `<div class="card pad mt16" style="border-color:#2563eb;background:rgba(29,78,216,.12)"><div class="small">Este móvil lo cargó un efectivo al registrarse y <b>no está en el padrón de móviles</b> de Base ${esc(baseNombre(x.regs[0]?.baseId))}.</div>${puedeBase(x.regs[0]?.baseId) ? `<button class="btn ghost sm mt12" data-maddpad>${ic.plus(15)} Agregar al padrón de móviles</button>` : ''}</div>` : ''}
       <div class="row wrap mt16" style="gap:10px">${mid !== '-' ? `<button class="btn red" data-masig>${ic.pin(16)} Asignar sector a toda la dotación</button>` : ''}<button class="btn ghost" data-mfil>Ver en la tabla</button></div>`);
     m.el.onclick = async e => {
+      if (e.target.closest('[data-maddpad]')) {
+        const r0 = x.regs[0];
+        try { await db.saveMovil({ nombre: x.nombre, baseId: r0.baseId, tipo: x.regs.find(r => r.movilTipo)?.movilTipo || 'Simple', estado: 'en_servicio', patente: '' }); log('movil', `${x.nombre} agregado al padrón de móviles de Base ${baseNombre(r0.baseId)}`); toast(`${esc(x.nombre)} agregado al padrón`); m.close(); }
+        catch (er) { toast(esc(errorMsg(er)), 'err'); }
+        return;
+      }
       const b = e.target.closest('[data-me]');
       if (b) { try { await db.setMovilEstado(eid, mid, b.dataset.me, por()); log('movil', `${x.nombre}: ${EST_MOV[b.dataset.me][0]}`); m.close(); toast(`${esc(x.nombre)}: ${EST_MOV[b.dataset.me][0]}`, 'info'); } catch (er) { toast(esc(errorMsg(er)), 'err'); } return; }
       if (e.target.closest('[data-masig]')) { m.close(); modalAsignar(ev, x.regs.map(r => r.id), asig, regs, null, `Dotación del ${x.nombre}`); return; }
@@ -645,9 +664,9 @@ function vistaPanel(root, eid) {
 
   /* ---------- MAPA ---------- */
   async function abrirMapa() {
-    if (mapa) { mapa.L && mapa.m.invalidateSize(); mapa.pintar(reps); return; }
+    if (mapa) { mapa.L && mapa.m.invalidateSize(); mapa.pintar(reps); mapa.puntos?.(asig, regs); return; }
     mapa = { pintar() {} };
-    try { mapa = await crearMapa($('#mapa'), $('#mleyenda'), $('#mvacio'), accionReporte); mapa.pintar(reps, true); }
+    try { mapa = await crearMapa($('#mapa'), $('#mleyenda'), $('#mvacio'), accionReporte); mapa.pintar(reps, true); mapa.puntos(asig, regs); }
     catch (er) { console.error(er); mapa = null; $('#mapa').innerHTML = '<div class="muted" style="padding:30px;text-align:center">No se pudo cargar el mapa.</div>'; }
   }
   async function accionReporte(e) {
@@ -812,7 +831,7 @@ function modalResponder(eid, r) {
 function modalAsignar(ev, ids, asig, regs, alTerminar, titulo) {
   if (!ids.length) return;
   const uno = ids.length === 1 ? asig[ids[0]] : null;
-  const det = { ...(uno?.det || {}) }; let tarea = uno?.tarea || '';
+  const det = { ...(uno?.det || {}) }; let tarea = uno?.tarea || ''; let punto = uno?.punto || null;
   const nombres = ids.map(id => regs.find(r => r.id === id)?.nombre).filter(Boolean);
   const hayAsignados = ids.some(id => asig[id]);
   const m = modal(`<h2>Asignar sector / tarea</h2>${titulo ? `<div class="bb mt8" style="color:#93c5fd">${esc(titulo)}</div>` : ''}
@@ -836,6 +855,10 @@ function modalAsignar(ev, ids, asig, regs, alTerminar, titulo) {
       <div class="label mt20">Tarea</div>
       <div class="chips mt8">${TAREAS.map(t => `<button class="chip ${tarea === t ? 'on' : ''}" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
       <input class="input mt12" id="ntarea" maxlength="80" placeholder="O escribí la tarea" value="${esc(TAREAS.includes(tarea) ? '' : tarea)}">
+      <div class="label mt20">📍 Punto de trabajo en el mapa <span class="muted2">(opcional)</span></div>
+      ${punto ? `<div class="row mt8" style="gap:10px;padding:10px 12px;border-radius:12px;background:rgba(56,189,248,.1);border:1px solid #0369a1"><div class="grow"><b style="color:#7dd3fc">${esc(fmtCoord(punto))}</b>${punto.nombre ? ` · ${esc(punto.nombre)}` : ''}<div class="xs muted">El efectivo lo ve con el botón “Cómo llegar”.</div></div><a class="btn ghost sm" target="_blank" rel="noopener" href="${linkMapa(punto)}">Ver</a><button class="btn ghost sm" data-pquitar>Quitar</button></div>` : ''}
+      <div class="row wrap mt8" style="gap:8px"><button class="btn ghost sm" data-pmapa>${ic.pin(15)} ${punto ? 'Cambiar en el mapa' : 'Marcar en el mapa'}</button>
+        <input class="input" id="pcoord" placeholder="O pegá coordenadas o un link de Google Maps" style="flex:1;min-width:220px;padding:8px 12px;font-size:14px"><button class="btn ghost sm" data-pusar>Usar</button></div>
       <div id="aerr" class="small mt12" style="color:#f87171"></div>
       <div class="row wrap mt16" style="gap:10px;justify-content:flex-end">
         ${hayAsignados ? `<button class="btn ghost" data-quitar2>Quitar asignación</button>` : ''}
@@ -847,6 +870,9 @@ function modalAsignar(ev, ids, asig, regs, alTerminar, titulo) {
     const c = e.target.closest('[data-c]');
     if (c) { const k = c.dataset.c, v = c.dataset.v; det[k] = det[k] === v ? '' : v; if (k === 's') det.sub = ''; pinta(); return; }
     const t = e.target.closest('[data-t]'); if (t) { tarea = tarea === t.dataset.t ? '' : t.dataset.t; pinta(); return; }
+    if (e.target.closest('[data-pquitar]')) { punto = null; pinta(); return; }
+    if (e.target.closest('[data-pusar]')) { const c = leerCoordenadas($('#pcoord', m.el).value); if (!c) { $('#aerr', m.el).textContent = 'No entendí las coordenadas. Ej: -31.41, -64.45 o un link de Google Maps.'; return; } punto = c; pinta(); return; }
+    if (e.target.closest('[data-pmapa]')) { elegirPunto(punto, regs, p => { punto = p; pinta(); }); return; }
     if (e.target.closest('[data-addprop]')) {
       const n = limpiaNombre($('#nprop', m.el).value); if (!n) return;
       const l = [...new Set([...(ev.sectores || []), n])];
@@ -857,17 +883,17 @@ function modalAsignar(ev, ids, asig, regs, alTerminar, titulo) {
       try {
         await db.asignar(ev.id, ids, datos, st.user.nombre || 'Mesa');
         const quien = titulo || (nombres.length === 1 ? nombres[0] : `${nombres.length} efectivos`);
-        db.addBitacora(ev.id, { tipo: 'asignacion', texto: datos.sector || datos.tarea ? `${quien} → ${[datos.sector, datos.tarea].filter(Boolean).join(' · ')}` : `${quien}: se quitó la asignación`, por: st.user.nombre || 'Mesa' }).catch(() => {});
-        toast(datos.sector || datos.tarea ? `Asignado: ${esc(datos.sector || datos.tarea)}` : 'Asignación quitada', datos.sector || datos.tarea ? 'ok' : 'info'); m.close(); alTerminar && alTerminar(); }
+        db.addBitacora(ev.id, { tipo: 'asignacion', texto: datos.sector || datos.tarea || datos.punto ? `${quien} → ${[datos.sector, datos.tarea, datos.punto ? 'punto ' + fmtCoord(datos.punto) : ''].filter(Boolean).join(' · ')}` : `${quien}: se quitó la asignación`, por: st.user.nombre || 'Mesa' }).catch(() => {});
+        toast(datos.sector || datos.tarea || datos.punto ? `Asignado: ${esc(datos.sector || datos.tarea || 'punto en el mapa')}` : 'Asignación quitada', datos.sector || datos.tarea || datos.punto ? 'ok' : 'info'); m.close(); alTerminar && alTerminar(); }
       catch (er) { $('#aerr', m.el).textContent = errorMsg(er); }
     };
     if (e.target.closest('[data-quitar2]')) return guardar({});
     if (e.target.closest('[data-ok]')) {
       tarea = limpiaNombre(tarea);
       const sector = etiquetaSector(det);
-      if (!sector && !tarea) return $('#aerr', m.el).textContent = 'Elegí un sector o una tarea.';
+      if (!sector && !tarea && !punto) return $('#aerr', m.el).textContent = 'Elegí un sector, una tarea o un punto en el mapa.';
       const d = Object.fromEntries(Object.entries(det).filter(([, v]) => v));
-      return guardar({ sector, tarea, det: d });
+      return guardar({ sector, tarea, det: d, punto: punto || null });
     }
   };
 }
@@ -913,6 +939,29 @@ function modalEditarCapacitacion(ev) {
     catch (er) { $('#eerr', m.el).textContent = errorMsg(er); }
   };
 }
+
+/* ---------- elegir un punto de trabajo en el mapa ---------- */
+async function elegirPunto(actual, regs, alElegir) {
+  const m = modal(`<h2>Marcar punto de trabajo</h2><div class="small muted mt8">Tocá el mapa donde tienen que ir. Los puntos de colores son los reportes con GPS.</div>
+    <div id="pmap" style="height:min(60vh,460px);border-radius:14px;overflow:hidden;margin-top:14px;background:#0f0f12"></div>
+    <label class="field"><span class="label">Nombre del punto <span class="muted2">(opcional)</span></span><input class="input" id="pnom" maxlength="40" placeholder="Ej: Puente viejo, curva del río" value="${esc(actual?.nombre || '')}"></label>
+    <div class="row mt12" style="gap:10px"><span class="small muted grow" id="pinfo">${actual ? esc(fmtCoord(actual)) : 'Todavía no marcaste el punto.'}</span><button class="btn red" id="pok" ${actual ? '' : 'disabled'}>Usar este punto</button></div>`, { wide: true });
+  if (!document.querySelector('link[data-leaflet]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/leaflet.css'; l.dataset.leaflet = '1'; document.head.appendChild(l); }
+  const L = await import('./vendor/leaflet.esm.js');
+  const mapa = L.map($('#pmap', m.el)).setView(actual ? [actual.lat, actual.lng] : [-31.4, -64.5], actual ? 15 : 9);
+  const calle = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa);
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imágenes © Esri' });
+  L.control.layers({ 'Calles': calle, 'Satélite': sat }, null, { position: 'topright', collapsed: false }).addTo(mapa);
+  const repsGeo = (vistaRepsCache || []).filter(r => r.geo && isFinite(r.geo.lat));
+  repsGeo.forEach(r => L.circleMarker([r.geo.lat, r.geo.lng], { radius: 6, color: tipoRep(r.tipo).c, weight: 2, fillOpacity: .6 }).bindTooltip(`${tipoRep(r.tipo).t} · ${r.autorNombre}`).addTo(mapa));
+  if (!actual && repsGeo.length) mapa.fitBounds(L.latLngBounds(repsGeo.map(r => [r.geo.lat, r.geo.lng])).pad(0.4), { maxZoom: 15 });
+  const icon = L.divIcon({ className: '', html: '<div style="font-size:30px;line-height:30px;transform:translate(-2px,-26px)">📍</div>', iconSize: [30, 30], iconAnchor: [14, 4] });
+  let p = actual ? { lat: actual.lat, lng: actual.lng } : null; let mk = p ? L.marker([p.lat, p.lng], { icon }).addTo(mapa) : null;
+  mapa.on('click', e => { p = { lat: Math.round(e.latlng.lat * 1e6) / 1e6, lng: Math.round(e.latlng.lng * 1e6) / 1e6 }; if (mk) mk.setLatLng(e.latlng); else mk = L.marker(e.latlng, { icon }).addTo(mapa); $('#pinfo', m.el).textContent = fmtCoord(p); $('#pok', m.el).disabled = false; });
+  setTimeout(() => mapa.invalidateSize(), 200);
+  $('#pok', m.el).onclick = () => { if (!p) return; const nombre = limpiaNombre($('#pnom', m.el).value); m.close(); alElegir(nombre ? { ...p, nombre } : p); };
+}
+let vistaRepsCache = [];
 
 /* ---------- MAPA (Leaflet + OpenStreetMap, sin cuentas ni claves) ---------- */
 async function crearMapa(el, leyenda, vacio, accion) {
@@ -961,8 +1010,19 @@ async function crearMapa(el, leyenda, vacio, accion) {
     if (reabrir && marcas[reabrir]) marcas[reabrir].openPopup();
   }
   function enfocar(id) { const mk = marcas[id]; if (!mk) return; m.setView(mk.getLatLng(), Math.max(m.getZoom(), 16)); mk.openPopup(); }
+  // Puntos de trabajo asignados por la Mesa
+  const capaP = L.layerGroup().addTo(m);
+  function puntos(asig = {}, regs = []) {
+    capaP.clearLayers(); const g = {};
+    Object.entries(asig).forEach(([pid, a]) => { if (!a.punto || !isFinite(a.punto.lat)) return; const k = a.punto.lat + ',' + a.punto.lng; const x = g[k] = g[k] || { p: a.punto, nombres: [], sector: a.sector || a.tarea || '' }; const r = regs.find(z => z.id === pid); if (r) x.nombres.push(r.nombre); });
+    Object.values(g).forEach(x => {
+      const icon = L.divIcon({ className: '', html: '<div style="font-size:28px;line-height:28px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))">📍</div>', iconSize: [28, 28], iconAnchor: [14, 26] });
+      L.marker([x.p.lat, x.p.lng], { icon, zIndexOffset: 500 }).bindPopup(`<b>${esc(x.p.nombre || 'Punto de trabajo')}</b>${x.sector ? `<div class="small">${esc(x.sector)}</div>` : ''}<div class="xs muted mt8">${x.nombres.length} efectivo${x.nombres.length === 1 ? '' : 's'}: ${x.nombres.slice(0, 8).map(esc).join(', ')}${x.nombres.length > 8 ? '…' : ''}</div><a class="btn ghost sm mt8" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${x.p.lat},${x.p.lng}">Ver en Google Maps</a>`).addTo(capaP);
+    });
+    if (Object.keys(g).length) vacio.classList.add('hide');
+  }
   setTimeout(() => m.invalidateSize(), 50);
-  return { L, m, pintar, enfocar };
+  return { L, m, pintar, enfocar, puntos };
 }
 
 /* ---------- QR ---------- */
@@ -1047,9 +1107,9 @@ function modalRegistroManual(ev, getRegs) {
 
 /* ---------- exportar / imprimir ---------- */
 function filasEvento(regs, asig = {}) {
-  return regs.slice().sort((a, b) => a.hora - b.hora).map((r, i) => [i + 1, fecha(r.hora), hora(r.hora), r.nombre, st.dni[r.id] || '', baseNombre(r.baseId) !== '—' ? baseNombre(r.baseId) : r.baseNombre, st.pmap[r.id]?.guardia || '', st.pmap[r.id]?.cargo || '', r.movilNombre || '', r.chofer ? 'Sí' : '', asig[r.id]?.sector || '', asig[r.id]?.tarea || '', r.porId === r.id ? 'Él/ella mismo/a' : (r.porNombre || '')]);
+  return regs.slice().sort((a, b) => a.hora - b.hora).map((r, i) => [i + 1, fecha(r.hora), hora(r.hora), r.nombre, st.dni[r.id] || '', origen(r), st.pmap[r.id]?.guardia || '', st.pmap[r.id]?.cargo || '', r.movilNombre || '', r.chofer ? 'Sí' : '', asig[r.id]?.sector || '', asig[r.id]?.tarea || '', r.porId === r.id ? 'Él/ella mismo/a' : (r.porNombre || '')]);
 }
-const CAB_EV = ['N°', 'Fecha', 'Hora', 'Apellido y nombre', 'DNI', 'Base', 'Guardia', 'Cargo', 'Móvil', 'Chofer', 'Sector', 'Tarea', 'Registrado por'];
+const CAB_EV = ['N°', 'Fecha', 'Hora', 'Apellido y nombre', 'DNI', 'Base / institución', 'Guardia', 'Cargo', 'Móvil', 'Chofer', 'Sector', 'Tarea', 'Registrado por'];
 function filasReportes(reps) {
   return reps.slice().sort((a, b) => a.hora - b.hora).map(r => [fecha(r.hora), hora(r.hora), tipoRep(r.tipo).t, triageDe(r.triage)?.t || '', r.pacientes ?? '', r.autorNombre, baseNombre(r.autorBaseId), r.texto, r.lugar || '', r.geo ? `${r.geo.lat},${r.geo.lng}` : '', r.estado, r.respuesta || '', r.respPor || '']);
 }

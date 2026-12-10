@@ -83,8 +83,13 @@ service cloud.firestore {
         allow read: if signed();
         allow create: if signed()
           && evento(eid).estado == 'abierto'
-          && (exists(/databases/$(database)/documents/padron/$(pid)) || request.resource.data.get('sinPadron', false) == true)
-          && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre', 'movilId', 'movilNombre', 'chofer', 'sinPadron'])
+          && (exists(/databases/$(database)/documents/padron/$(pid))
+              || request.resource.data.get('sinPadron', false) == true
+              || (request.resource.data.get('externo', false) == true && request.resource.data.baseId == 'ext'))
+          && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre', 'movilId', 'movilNombre', 'movilTipo', 'chofer', 'sinPadron', 'externo', 'institucion', 'dependencia', 'cargo'])
+          && request.resource.data.get('institucion', '') is string && request.resource.data.get('institucion', '').size() <= 60
+          && request.resource.data.get('dependencia', '') is string && request.resource.data.get('dependencia', '').size() <= 80
+          && request.resource.data.get('movilNombre', '') is string && request.resource.data.get('movilNombre', '').size() <= 80
           && request.resource.data.nombre is string && request.resource.data.nombre.size() <= 80
           && request.resource.data.hora == request.time;
         allow update: if false;
@@ -96,7 +101,7 @@ service cloud.firestore {
         allow read, delete: if isStaff();
         allow create: if signed()
           && evento(eid).estado == 'abierto'
-          && request.resource.data.keys().hasOnly(['dni', 'nombre', 'baseId', 'guardia', 'hora'])
+          && request.resource.data.keys().hasOnly(['dni', 'nombre', 'baseId', 'guardia', 'hora', 'externo', 'institucion', 'dependencia', 'cargo'])
           && request.resource.data.dni is string && request.resource.data.dni.matches('^[0-9]{7,9}$')
           && request.resource.data.hora == request.time;
         allow update: if false;
@@ -106,7 +111,9 @@ service cloud.firestore {
       match /asignaciones/{pid} {
         allow read: if signed();
         allow create, update: if isStaff()
-          && request.resource.data.keys().hasOnly(['sector', 'tarea', 'det', 'por', 'hora'])
+          && request.resource.data.keys().hasOnly(['sector', 'tarea', 'det', 'por', 'hora', 'punto'])
+          && (!('punto' in request.resource.data) || request.resource.data.punto == null
+              || (request.resource.data.punto.lat is number && request.resource.data.punto.lng is number))
           && request.resource.data.sector is string && request.resource.data.sector.size() <= 120
           && request.resource.data.tarea is string && request.resource.data.tarea.size() <= 120;
         allow delete: if isStaff();
