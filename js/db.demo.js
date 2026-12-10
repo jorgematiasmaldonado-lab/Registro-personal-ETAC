@@ -192,7 +192,7 @@ export async function importarPadron(personas, progreso) {
 export async function deletePersona(id) { delete S.padron[id]; delete S.padronDni[id]; cambio(); }
 
 /* ---------- eventos ---------- */
-const fixEv = (id, e) => ({ id, ...e, inicio: fecha(e.inicio), cierre: fecha(e.cierre) });
+const fixEv = (id, e) => ({ id, ...e, inicio: fecha(e.inicio), cierre: fecha(e.cierre), citacion: e.citacion ? new Date(e.citacion) : null });
 export const watchEventos = cb => sub(() => cb(Object.entries(S.eventos).map(([id, e]) => fixEv(id, e)).sort((a, b) => b.inicio - a.inicio)));
 export const watchEvento = (id, cb) => sub(() => cb(S.eventos[id] ? fixEv(id, S.eventos[id]) : null));
 export async function crearEvento(d) {
@@ -222,7 +222,7 @@ export async function registrar(eid, personas, por, extra = {}) {
   const out = personas.map(p => {
     if (!ev || ev.estado !== 'abierto') return { id: p.id, ok: false, error: 'Evento cerrado' };
     if (S.registros[eid][p.id]) return { id: p.id, ok: false, duplicado: true };
-    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null, movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id, ...(p.sinPadron ? { sinPadron: true } : {}), ...(p.externo ? { externo: true, institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}), ...(extra.movilTipo ? { movilTipo: extra.movilTipo } : {}) };
+    S.registros[eid][p.id] = { nombre: p.nombre, baseId: p.baseId, baseNombre: p.baseNombre || '', hora: new Date().toISOString(), porId: por?.id || null, porNombre: por?.nombre || null, movilId: extra.movilId || '', movilNombre: extra.movilNombre || '', chofer: !!extra.choferId && extra.choferId === p.id, ...(p.sinPadron ? { sinPadron: true } : {}), ...(p.externo ? { externo: true, institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}), ...(p.conInstitucion ? { conInstitucion: true, institucion: p.institucion || '', dependencia: p.dependencia || '' } : {}), ...(extra.movilTipo ? { movilTipo: extra.movilTipo } : {}) };
     if ((p.sinPadron || p.externo) && p.dni) { S.sinPadron = S.sinPadron || {}; (S.sinPadron[eid] = S.sinPadron[eid] || {})[p.id] = { dni: String(p.dni).replace(/\D/g, ''), nombre: p.nombre, baseId: p.baseId, guardia: p.guardia || '', ...(p.externo ? { externo: true, institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}) }; }
     return { id: p.id, ok: true };
   });

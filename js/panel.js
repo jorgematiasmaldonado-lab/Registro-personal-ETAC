@@ -185,7 +185,7 @@ function vistaEventos(root) {
       return `<a class="card evcard ${ab ? 'abierto' : ''}" href="#/evento/${e.id}" style="${cap ? 'border-color:#1e3a8a;background:linear-gradient(150deg,#0f1d3d,#141417 60%)' : des ? 'border-color:#854d0e;background:linear-gradient(150deg,#2a1d06,#141417 60%)' : ''}">
         <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${des ? 'DESPLIEGUE · ' : ''}${esc(e.tipo.toUpperCase())}<span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO' : 'CERRADO'}</span></div>
         <div class="bb" style="font-size:19px;margin-top:8px">${esc(e.nombre)}</div>
-        <div class="small muted mt8">${cap ? `Instructor: ${esc(e.instructor || '—')} · ${e.horas ? e.horas + ' h · ' : ''}` : ''}${des ? `A cargo: ${esc(e.responsable?.nombre || '—')} · Salida ${fmtDia(e.salida)}${ab ? ` · día ${diasEntre(e.salida, isoDia(new Date()))}` : e.cierre ? ' → ' + fecha(e.cierre) : ''}${e.relevo > 1 ? ` · relevo ${e.relevo}` : ''}` : `Base ${esc(e.baseNombre)} · ${fechaHora(e.inicio)}${e.cierre ? ' → ' + hora(e.cierre) : ''}`}</div>
+        <div class="small muted mt8">${cap ? `Instructor: ${esc(e.instructor || '—')} · ${e.horas ? e.horas + ' h · ' : ''}` : ''}${des ? `A cargo: ${esc(e.responsable?.nombre || '—')} · Salida ${fmtDia(e.salida)}${ab ? ` · día ${diasEntre(e.salida, isoDia(new Date()))}` : e.cierre ? ' → ' + fecha(e.cierre) : ''}${e.relevo > 1 ? ` · relevo ${e.relevo}` : ''}` : `Base ${esc(e.baseNombre)} · ${fechaHora(e.inicio)}${e.cierre ? ' → ' + hora(e.cierre) : ''}${e.citacion && ab ? ` · <b style="color:#93c5fd">citados ${hora(e.citacion)}</b>` : ''}`}</div>
         ${ab ? `<div class="row mt12"><span class="bb" style="font-size:34px;letter-spacing:-.03em">${cuentas[e.id] ?? '…'}</span><span class="muted small">${cap ? 'asistentes' : 'efectivos'}<br>registrados</span></div>` : e.resumen ? `<div class="small muted mt8">${e.resumen.total} ${cap ? 'asistentes' : 'efectivos'}${des ? ` · ${e.resumen.duracionDias || 0} días` : e.resumen.horasPersona ? ' · ' + Math.round(e.resumen.horasPersona) + ' horas-persona' : ''}</div>` : ''}
       </a>`;
     }).join('') : `<div class="card pad muted">${filtro === 'abiertos' ? 'No hay eventos abiertos. Tocá “Abrir evento” para crear uno.' : 'No hay eventos.'}</div>`;
@@ -227,6 +227,8 @@ function modalNuevoEvento() {
         <label class="field" style="width:130px"><span class="label">Duración (h)</span><input class="input" id="choras" type="number" min="0.5" max="200" step="0.5" value="2"></label></div>
     </div>
     <label class="field" id="fbase"><span class="label">Base que convoca</span><select class="input" id="nbase" ${esDirector() ? '' : 'disabled'}>${esDirector() && !st.user.baseId ? '<option value="">Elegí una base…</option>' : ''}${opBases}</select></label>
+    <label class="field"><span class="label">Citados para <span class="muted2">(opcional)</span></span><input class="input" id="ncit" type="datetime-local"></label>
+    <div class="xs muted" style="margin-top:6px">Si abrís el evento antes (por ejemplo, la noche anterior), la duración se cuenta desde la citación. El QR sirve igual desde ahora.</div>
     <div id="nerr" class="small mt12" style="color:#f87171"></div>
     <button class="btn red big block mt16" id="ncrear">${ic.qr()} Abrir evento y generar QR</button>`);
   const pintaTipos = () => { $('#tipos', m.el).innerHTML = TIPOS.map(t => `<button class="chip ${t === tipo ? 'on' : ''}" data-t="${t}">${t}</button>`).join(''); };
@@ -264,11 +266,26 @@ function modalNuevoEvento() {
     if (whatsapp) localStorage.setItem('etac_wa_mesa', waTxt);
     const b = $('#ncrear', m.el); b.disabled = true; b.textContent = 'Creando…';
     try {
-      const id = await db.crearEvento(cap ? { categoria, tipo: 'Capacitación', nombre, instructor, lugar, horas: horasCap, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email }
-        : { categoria, tipo, nombre, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, whatsapp, extra });
+      const citTxt = $('#ncit', m.el).value; const citacion = citTxt ? new Date(citTxt).getTime() : null;
+      const ext = { ...(extra || {}), ...(citacion ? { citacion } : {}) };
+      const id = await db.crearEvento(cap ? { categoria, tipo: 'Capacitación', nombre, instructor, lugar, horas: horasCap, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, extra: ext }
+        : { categoria, tipo, nombre, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, whatsapp, extra: ext });
       m.close(); sessionStorage.setItem('etac_abrir_qr', id); location.hash = '#/evento/' + id;
     } catch (er) { $('#nerr', m.el).textContent = errorMsg(er); b.disabled = false; b.innerHTML = 'Abrir evento y generar QR'; }
   };
+}
+
+/* ---------- hora de citación ---------- */
+const faltan = d => { const m = Math.max(0, Math.round((d - new Date()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60 ? (m % 60) + ' min' : ''}`.trim() : `${m} min`; };
+const aLocal = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); };
+function modalCitacion(ev) {
+  const m = modal(`<h2>Hora de citación</h2><div class="small muted mt8">La duración del evento se cuenta desde esta hora. Las horas de cada efectivo siguen contando desde que llega.</div>
+    <label class="field"><span class="label">Citados para</span><input class="input" id="ccit" type="datetime-local" value="${ev.citacion ? aLocal(ev.citacion) : ''}"></label>
+    <div id="cerr" class="small mt12" style="color:#f87171"></div>
+    <div class="row mt16" style="gap:10px">${ev.citacion ? '<button class="btn ghost" id="cquitar">Quitar</button>' : ''}<button class="btn red grow" id="cok">Guardar</button></div>`);
+  const guardar = async v => { try { await db.editarEvento(ev.id, { citacion: v }); db.addBitacora(ev.id, { tipo: 'estado', texto: v ? `Citación: ${fechaHora(new Date(v))}` : 'Se quitó la hora de citación', por: st.user.nombre || 'Mesa' }).catch(() => {}); m.close(); toast('Citación guardada'); } catch (er) { $('#cerr', m.el).textContent = errorMsg(er); } };
+  $('#cok', m.el).onclick = () => { const v = $('#ccit', m.el).value; if (!v) return $('#cerr', m.el).textContent = 'Elegí fecha y hora.'; guardar(new Date(v).getTime()); };
+  $('#cquitar', m.el)?.addEventListener('click', () => guardar(null));
 }
 
 /* ---------- responsable a cargo de un despliegue ---------- */
@@ -339,7 +356,8 @@ function vistaPanel(root, eid) {
     $('#phead').innerHTML = `<div class="evhead">
       <a href="#/eventos" class="iconbtn" title="Volver">${ic.back(22)}</a>
       <div style="flex:1 1 360px;min-width:0"><div class="row xs bb wrap" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${des ? `DESPLIEGUE · ${esc(ev.tipo.toUpperCase())} · EN REPRESENTACIÓN DE ETAC` : `${esc(ev.tipo.toUpperCase())} · BASE ${esc(ev.baseNombre.toUpperCase())}`}
-        <span class="live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO · desde ' + hora(ev.inicio) : 'CERRADO · ' + fechaHora(ev.cierre)}</span></div>
+        <span class="live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO · desde ' + hora(ev.inicio) : 'CERRADO · ' + fechaHora(ev.cierre)}</span>
+        ${ev.citacion ? `<span class="chip" style="padding:3px 10px;font-size:12px;color:#93c5fd;border-color:#1e3a8a">Citados ${fecha(ev.citacion) !== fecha(new Date()) ? fecha(ev.citacion).slice(0, 5) + ' ' : ''}${hora(ev.citacion)}${ab && ev.citacion > new Date() ? ' · faltan ' + faltan(ev.citacion) : ''}</span>` : ''}${puedeEv(ev) && ab ? `<button class="xs muted" data-a="citar" style="text-decoration:underline;letter-spacing:0">${ev.citacion ? 'cambiar' : '+ hora de citación'}</button>` : ''}</div>
         <h1 style="margin-top:6px">${esc(ev.nombre)}</h1>
         ${des ? `<div class="small muted mt8" style="line-height:1.6">A cargo: <b style="color:#fff">${esc(ev.responsable?.nombre || '—')}</b>${ev.responsable?.cargo ? ' (' + esc(ev.responsable.cargo) + ')' : ''}${ev.convoca ? ' · Convoca: ' + esc(ev.convoca) : ''}${puede && esDirector() ? ` · <button data-a="resp" style="text-decoration:underline">cambiar</button>` : ''}<br>
           ${ev.whatsapp ? `<span style="color:#86efac">WhatsApp Mesa: ${esc(fmtWA(ev.whatsapp))}</span> · ` : ''}Salida ${fmtDia(ev.salida)} · <b style="color:#fcd34d">día ${diasEntre(ev.salida, isoDia(hasta()))}</b>${ev.regresoEst ? ' · regreso estimado ' + fmtDia(ev.regresoEst) : ''} · relevo ${ev.relevo || 1}${(ev.recambios || []).length ? ` (${ev.recambios.length} recambio${ev.recambios.length > 1 ? 's' : ''})` : ''}</div>` : ''}
@@ -419,16 +437,16 @@ function vistaPanel(root, eid) {
     if (esDes()) pintarRelevos();
     $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">Día ${diasEntre(ev.salida, isoDia(hasta()))}</span>` : `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
     const nsp = sinPadron().length;
-    const nex = regs.filter(r => r.externo).length;
-    if (nex) $('#psub').insertAdjacentHTML('afterbegin', `<button class="chip" data-fb="ext" style="color:#fcd34d;border-color:#854d0e">${regs.length - nex} ETAC + ${nex} otras inst.</button>`);
+    const nex = regs.filter(r => r.externo).length, nci = regs.filter(r => r.conInstitucion).length;
+    if (nex || nci) $('#psub').insertAdjacentHTML('afterbegin', `<span class="chip" style="color:#fcd34d;border-color:#854d0e">${regs.length - nex - nci} ETAC${nci ? ` + ${nci} ETAC con otra inst.` : ''}${nex ? ` + ${nex} otras inst.` : ''}</span>`);
     if (nsp) $('#psub').insertAdjacentHTML('beforeend', `<button class="chip" data-sinpad style="color:#fcd34d;border-color:#a16207">${nsp} sin padrón</button>`);
     const cnt = {}; regs.forEach(r => cnt[r.baseId] = (cnt[r.baseId] || 0) + 1);
     const max = Math.max(1, ...Object.values(cnt));
     const lista = [...st.bases, ...(cnt.ext ? [BASE_EXT] : [])].sort((a, b) => (cnt[b.id] || 0) - (cnt[a.id] || 0) || a.nombre.localeCompare(b.nombre));
-    const ext = regs.filter(r => r.externo);
+    const ext = regs.filter(r => r.externo || r.conInstitucion);
     $('#pextc')?.classList.toggle('hide', !ext.length);
-    if ($('#pext')) { const gi = {}; ext.forEach(r => { const k = etiquetaInst(r) || 'Otra institución'; gi[k] = (gi[k] || 0) + 1; }); const mx = Math.max(1, ...Object.values(gi));
-      $('#pext').innerHTML = Object.entries(gi).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="baserow" style="cursor:default"><span class="n ellipsis" title="${esc(k)}" style="width:170px">${esc(k)}</span><div class="bar"><div style="width:${v / mx * 100}%;background:#d97706"></div></div><b>${v}</b></div>`).join(''); }
+    if ($('#pext')) { const gi = {}, ge = {}; ext.forEach(r => { const k = etiquetaInst(r) || 'Otra institución'; gi[k] = (gi[k] || 0) + 1; if (r.conInstitucion) ge[k] = (ge[k] || 0) + 1; }); const mx = Math.max(1, ...Object.values(gi));
+      $('#pext').innerHTML = Object.entries(gi).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="baserow" style="cursor:default"><span class="n ellipsis" title="${esc(k)}" style="width:170px">${esc(k)}${ge[k] ? `<span class="xs muted"> (${ge[k]} de ETAC)</span>` : ''}</span><div class="bar"><div style="width:${v / mx * 100}%;background:#d97706"></div></div><b>${v}</b></div>`).join(''); }
     $('#pbases').innerHTML = lista.map(b => `<button class="baserow" data-fb="${b.id}" style="${fb && fb !== b.id ? 'opacity:.35' : ''}"><span class="n ellipsis">${esc(b.nombre)}</span><div class="bar"><div style="width:${(cnt[b.id] || 0) / max * 100}%;background:${col(b.id)}"></div></div><b>${cnt[b.id] || 0}</b></button>`).join('') || '<div class="muted small">Sin bases cargadas.</div>';
     pintarMoviles();
     const cs = {}; let sinS = 0; regs.forEach(r => { const a = asig[r.id]; if (a?.sector) cs[a.sector] = (cs[a.sector] || 0) + 1; else sinS++; });
@@ -464,7 +482,7 @@ function vistaPanel(root, eid) {
       return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}${des && !activo(r) ? ';opacity:.55' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${des ? `<span class="xs">${fecha(r.hora).slice(0, 5)}</span><br>` : ''}${hora(r.hora)}</td>
         <td><div class="row" style="gap:10px">${avatar(r.nombre, col(r.baseId))}<span class="b">${esc(r.nombre)}</span>${r.sinPadron && !st.pmap[r.id] ? '<button class="tag" data-sinpad style="background:#a16207;border:0;cursor:pointer" title="Se registró sin figurar en el padrón">SIN PADRÓN</button>' : ''}${nuevo ? '<span class="tag">NUEVO</span>' : ''}${r.pendiente ? '<span class="tag gray">enviando</span>' : ''}</div></td>
         <td class="col-m-hide" style="color:#c4c4cc">${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td>
-        <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(origen(r))}</span>${r.externo ? `<div class="xs" style="color:#fcd34d">${esc(r.cargo || 'Otra institución')}</div>` : ''}</td>
+        <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(origen(r))}</span>${r.externo ? `<div class="xs" style="color:#fcd34d">${esc(r.cargo || 'Otra institución')}</div>` : ''}${r.conInstitucion ? `<div class="xs" style="color:#fcd34d">Con ${esc(etiquetaInst(r))}</div>` : ''}</td>
         <td>${g ? `<span class="gchip ${g === t ? 'turno' : ''}" title="${g === t ? 'De turno' : t ? 'De franco' : ''}">${g}</span>${t && g !== t ? ' <span class="xs muted col-m-hide">franco</span>' : ''}` : '<span class="muted">—</span>'}</td>
         ${des ? (() => { const pe = periodosDe(r, est), u = pe[pe.length - 1], d = diasDe(r, est, hasta()); return `<td><button ${puede ? `data-fechas="${r.id}"` : 'disabled'} style="text-align:left"><span style="white-space:nowrap"><b style="font-size:16px">${d}</b> <span class="xs muted">día${d === 1 ? '' : 's'}</span></span><div class="xs" style="white-space:nowrap;color:${u.regreso ? '#9a9aa3' : '#fcd34d'}">${u.regreso ? 'Volvió ' + fmtDia(u.regreso).slice(0, 5) : 'R' + relevoDe(r, ev) + ' · salió ' + fmtDia(u.salida).slice(0, 5)}</div></button></td>`; })() : ''}
         ${cap ? '' : `<td>${r.movilId ? `<button data-fm="${esc(r.movilId)}" style="text-align:left"><b>${esc(String(r.movilNombre || '').replace(/^Móvil\s*/i, ''))}</b>${r.chofer ? ' <span class="tag" style="background:#1e3a8a">CHOFER</span>' : ''}</button>` : '<span class="muted xs">—</span>'}</td>`}
@@ -745,6 +763,7 @@ function vistaPanel(root, eid) {
     if (a === 'simrep') db.simularReporte(eid);
     const extra = { movEst, est, bitacora: itemsBitacora(ev, regs, reps, bita) };
     if (a === 'recambio') modalRecambio();
+    if (a === 'citar') modalCitacion(ev);
     if (a === 'resp') modalResponsable();
     if (a === 'partediario') informes.modalParteDiario(ctx(), ev, { regs, reps, est, bitacora: extra.bitacora });
     if (a === 'excel') exportarEvento(ev, regs, reps, asig, extra);

@@ -86,7 +86,7 @@ service cloud.firestore {
           && (exists(/databases/$(database)/documents/padron/$(pid))
               || request.resource.data.get('sinPadron', false) == true
               || (request.resource.data.get('externo', false) == true && request.resource.data.baseId == 'ext'))
-          && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre', 'movilId', 'movilNombre', 'movilTipo', 'chofer', 'sinPadron', 'externo', 'institucion', 'dependencia', 'cargo'])
+          && request.resource.data.keys().hasOnly(['nombre', 'baseId', 'baseNombre', 'hora', 'porId', 'porNombre', 'movilId', 'movilNombre', 'movilTipo', 'chofer', 'sinPadron', 'externo', 'conInstitucion', 'institucion', 'dependencia', 'cargo'])
           && request.resource.data.get('institucion', '') is string && request.resource.data.get('institucion', '').size() <= 60
           && request.resource.data.get('dependencia', '') is string && request.resource.data.get('dependencia', '').size() <= 80
           && request.resource.data.get('movilNombre', '') is string && request.resource.data.get('movilNombre', '').size() <= 80

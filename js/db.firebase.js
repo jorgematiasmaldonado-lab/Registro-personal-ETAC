@@ -131,7 +131,7 @@ export async function deletePersona(id) {
 }
 
 /* ---------- eventos ---------- */
-const fixEv = e => ({ ...e, inicio: fecha(e.inicio) || new Date(), cierre: fecha(e.cierre) });
+const fixEv = e => ({ ...e, inicio: fecha(e.inicio) || new Date(), cierre: fecha(e.cierre), citacion: e.citacion ? new Date(e.citacion) : null });
 export const watchEventos = (cb, onErr) => onSnapshot(query(collection(fs, 'eventos'), orderBy('inicio', 'desc')), s => cb(lista(s).map(fixEv)), logErr(onErr));
 export const watchEvento = (id, cb, onErr) => onSnapshot(doc(fs, 'eventos', id), s => cb(s.exists() ? fixEv({ id: s.id, ...s.data({ serverTimestamps: 'estimate' }) }) : null), logErr(onErr));
 const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -184,6 +184,7 @@ export async function registrar(eid, personas, por, extra = {}) {
     hora: serverTimestamp(), porId: por?.id || null, porNombre: por?.nombre || null,
     ...(p.sinPadron ? { sinPadron: true } : {}),
     ...(p.externo ? { externo: true, institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}),
+    ...(p.conInstitucion ? { conInstitucion: true, institucion: p.institucion || '', dependencia: p.dependencia || '' } : {}),
     ...(extra.movilTipo ? { movilTipo: extra.movilTipo } : {}),
   }))));
   // Quien no figura en el padrón: su DNI queda aparte, sólo visible para la Mesa

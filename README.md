@@ -64,6 +64,12 @@ Si alguien no aparece al buscar, toca **“No figuro en la lista · registrarme 
 ## Personal de otras instituciones
 En la primera pantalla, **“No soy de ETAC · soy de otra institución”**: Bomberos Voluntarios, PPMF, Defensa Civil, Policía, Salud u otra (se escribe). Pide cuartel o dependencia, DNI (obligatorio), apellido y nombre y cargo opcional. Puede sumar compañeros de su institución, indicar su vehículo como texto y mandar reportes. En el panel se ven aparte (“32 ETAC + 8 otras inst.”, tarjeta “Otras instituciones”) y el informe ejecutivo trae la sección “Apoyo de otras instituciones”. No entran al padrón de ETAC.
 
+## Personal de ETAC que viene con otra institución
+Al registrarse, después de elegir su nombre, el efectivo puede tocar **“Hoy vengo con otra institución”** (o entrar por “Soy de otra institución”: si su DNI está en el padrón, la app lo reconoce). Figura con su base de ETAC y la etiqueta “Con BBVV …”, se cuenta aparte en el panel y en el informe, y **ese operativo no suma a su ficha ni a sus horas de ETAC**.
+
+## Hora de citación
+Al abrir un evento se puede indicar **“Citados para”** (por ejemplo, abrirlo a la noche para el día siguiente a las 06:00). El QR sirve desde que se abre, la duración del evento se cuenta desde la citación y el panel muestra cuánto falta. Se puede agregar o cambiar después desde la cabecera del evento.
+
 ## Móviles que no están cargados
 En el paso del móvil, **“Mi móvil no está en la lista”**: número y tipo. En el panel sale como MÓVIL NUEVO y el jefe de esa base lo suma al padrón de móviles con un toque.
 

@@ -14,15 +14,16 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Registro de efectivos que no están en el padrón, con su DNI.
-- Personal de otras instituciones: Bomberos, PPMF, Defensa Civil, Policía, Salud u otra.
-- Móviles que no están cargados: se registran igual y se suman al padrón con un toque.
-- La Mesa puede mandar un punto en el mapa con la asignación; el efectivo tiene "Cómo llegar".
-- Reglas de Firebase actualizadas y versión de la app etac-v13.
+- Hora de citación: se puede abrir el evento antes y la duración cuenta desde la citación.
+- Personal de ETAC que viene con otra institución: figura aparte y no suma a su ficha.
+- Personal de otras instituciones y móviles que no están cargados.
+- Punto de trabajo en el mapa con "Cómo llegar" para el efectivo.
+- Reglas de Firebase actualizadas y versión de la app etac-v14.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
 - [x] Personal de otras instituciones, móviles nuevos y punto en el mapa.
+- [x] Hora de citación y personal de ETAC que viene con otra institución.
 - [ ] Publicar las reglas nuevas antes del primer uso.
 - [x] Cargar los datos reales de Firebase en js/config.js y salir del modo demo.
 - [x] Activar el ingreso con correo y el ingreso anónimo en Firebase.

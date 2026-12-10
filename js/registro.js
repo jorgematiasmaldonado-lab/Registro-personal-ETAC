@@ -170,7 +170,7 @@ async function pintarResultados() {
 
 /* ---------- personal de otras instituciones (Bomberos, PPMF, Defensa Civil…) ---------- */
 function modalExterno(paraCompanero) {
-  const base = paraCompanero && st.yo?.externo ? st.yo : null;
+  const base = paraCompanero ? (st.yo?.externo ? st.yo : st.conInst) : null;
   let inst = base?.institucion || '';
   const otra = inst && !INSTITUCIONES.includes(inst);
   const m = modal(`<h2>${paraCompanero ? 'Agregar compañero' : 'Soy de otra institución'}</h2>
@@ -194,7 +194,12 @@ function modalExterno(paraCompanero) {
     if (dni.length < 7 || dni.length > 9) return err('Escribí el DNI completo, sin puntos.');
     if (nombre.length < 4 || !nombre.includes(' ')) return err('Escribí apellido y nombre.');
     const id = await personaId(dni);
-    if (st.padron.find(x => x.id === id)) { m.close(); toast('Ese DNI figura en el padrón de ETAC.', 'info'); if (paraCompanero) { if (!st.regs[id] && id !== st.yo.id) st.sel.add(id); render(); } else setYo(id); return; }
+    if (st.padron.find(x => x.id === id)) {
+      // Es personal de ETAC que hoy viene con otra institución
+      m.close(); toast('Figurás en el padrón de ETAC: quedás registrado como personal de ETAC que viene con ' + esc(institucion) + '.', 'info', 7000);
+      if (paraCompanero) { if (!st.regs[id] && id !== st.yo.id) st.sel.add(id); if (!st.conInst) st.conInst = { institucion, dependencia }; render(); } else setYo(id, { institucion, dependencia });
+      return;
+    }
     st.extra[id] = { id, nombre, baseId: 'ext', guardia: '', dni, externo: true, sinPadron: false, institucion, dependencia, cargo }; guardarExtra(); armarPmap();
     m.close();
     if (paraCompanero) { if (id !== st.yo.id && !st.regs[id]) st.sel.add(id); st.q2 = ''; render(); }
@@ -210,11 +215,33 @@ function tarjetaYo(cambiar = true) {
   const yo = st.yo; const yaReg = !!st.regs[yo.id];
   return `<div class="card mt16" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-color:#14532d;background:rgba(22,163,74,.12)">
       ${avatar(yo.nombre, col(yo.baseId))}<div class="grow"><div class="bb ellipsis">${esc(yo.nombre)}</div>
-      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : subPersona(yo)}</div>${yaReg && st.regs[yo.id].movilNombre ? `<div class="xs" style="color:#bfdbfe;margin-top:2px">🚒 ${esc(st.regs[yo.id].movilNombre)}${st.regs[yo.id].chofer ? ' · chofer' : ''}</div>` : ''}</div>
+      <div class="xs" style="color:#9fd6b0">${yaReg ? regInfo(yo.id) : subPersona(yo)}</div>${yaReg && st.regs[yo.id].conInstitucion ? `<div class="xs" style="color:#fcd34d;margin-top:2px">Con ${esc(etiquetaInst(st.regs[yo.id]))}</div>` : ''}${yaReg && st.regs[yo.id].movilNombre ? `<div class="xs" style="color:#bfdbfe;margin-top:2px">🚒 ${esc(st.regs[yo.id].movilNombre)}${st.regs[yo.id].chofer ? ' · chofer' : ''}</div>` : ''}</div>
       ${cambiar ? `<button class="xs muted" data-cambiar style="text-decoration:underline">Cambiar</button>` : ''}</div>`;
 }
+function bloqueConInst() {
+  if (st.yo?.externo || st.regs[st.yo?.id] || esCap()) return '';
+  return st.conInst ? `<div class="card mt12" style="padding:12px 14px;border-color:#854d0e;background:rgba(161,98,7,.15)"><div class="row" style="gap:10px"><div class="grow"><div class="b" style="color:#fcd34d">Hoy venís con ${esc(st.conInst.institucion)}</div><div class="xs muted">${esc(st.conInst.dependencia)} · no suma a tu ficha de ETAC</div></div><button class="xs muted" data-coninst style="text-decoration:underline">cambiar</button><button class="xs muted" data-coninst-quitar style="text-decoration:underline">quitar</button></div></div>`
+    : `<button class="btn ghost block mt12" data-coninst style="border-color:#854d0e;color:#fcd34d;font-size:14.5px">Hoy vengo con otra institución (Bomberos, PPMF…)</button>`;
+}
+function modalConInst() {
+  let inst = st.conInst?.institucion || '';
+  const otra = inst && !INSTITUCIONES.includes(inst);
+  const m = modal(`<h2>Hoy vengo con otra institución</h2><div class="small muted mt8">Seguís figurando como personal de ETAC, pero este operativo no suma a tu ficha de ETAC. Vale para todo el grupo que registres ahora.</div>
+    <div class="label mt16">Institución</div><div class="chips mt8" id="cii">${[...INSTITUCIONES, 'Otra'].map(t => `<button class="chip ${(t === 'Otra' ? otra : inst === t) ? 'on' : ''}" data-i="${esc(t)}" style="padding:9px 14px">${esc(t)}</button>`).join('')}</div>
+    <label class="field ${otra ? '' : 'hide'}" id="ciotraw"><span class="label">¿Cuál?</span><input class="input" id="ciotra" maxlength="60" value="${esc(otra ? inst : '')}"></label>
+    <label class="field"><span class="label">Cuartel / dependencia</span><input class="input" id="cidep" maxlength="80" placeholder="Ej: BBVV Bialet Massé" value="${esc(st.conInst?.dependencia || '')}"></label>
+    <div id="cierr" class="small mt12" style="color:#f87171"></div><button class="btn red big block mt16" id="ciok">Listo</button>`);
+  $('#cii', m.el).onclick = e => { const b = e.target.closest('[data-i]'); if (!b) return; m.el.querySelectorAll('#cii .chip').forEach(c => c.classList.toggle('on', c === b)); inst = b.dataset.i === 'Otra' ? '' : b.dataset.i; $('#ciotraw', m.el).classList.toggle('hide', b.dataset.i !== 'Otra'); };
+  $('#ciok', m.el).onclick = () => {
+    const esOtra = !$('#ciotraw', m.el).classList.contains('hide');
+    const institucion = esOtra ? limpiar($('#ciotra', m.el).value) : inst, dependencia = limpiar($('#cidep', m.el).value);
+    if (!institucion) return $('#cierr', m.el).textContent = 'Elegí la institución.';
+    if (!dependencia) return $('#cierr', m.el).textContent = 'Escribí el cuartel o la dependencia.';
+    st.conInst = { institucion, dependencia }; m.close(); render();
+  };
+}
 function pasoGrupo() {
-  return `${evBanner()}${tarjetaYo()}
+  return `${evBanner()}${tarjetaYo()}${bloqueConInst()}
     <div class="bb mt24" style="font-size:19px">¿Viniste con compañeros?</div>${esCap() ? '' : '<div class="xs muted" style="margin-top:2px">Marcá a toda la dotación de tu móvil. En el paso siguiente elegís el móvil y el chofer.</div>'}
     <div class="small muted" style="margin-top:4px">Marcalos y los registrás a todos juntos. Si no, tocá el botón de abajo.</div>
     <div class="search mt12">${ic.search(18)}<input id="q2" class="input" style="font-size:15px;padding-top:10px;padding-bottom:10px" autocomplete="off" placeholder="Buscar compañero (cualquier base)" value="${esc(st.q2)}"></div>
@@ -287,7 +314,7 @@ function modalMovilNuevo() {
   };
 }
 function pasoMovil() {
-  if (st.yo?.externo) return pasoMovilExterno();
+  if (st.yo?.externo || st.conInst) return pasoMovilExterno();
   const ids = grupoARegistrar();
   const propios = st.moviles.filter(m => m.baseId === st.yo.baseId).sort((a, b) => (a.estado === 'fuera_servicio') - (b.estado === 'fuera_servicio') || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
   const otros = st.moviles.filter(m => m.baseId !== st.yo.baseId && m.estado !== 'fuera_servicio').sort((a, b) => baseNombre(a.baseId).localeCompare(baseNombre(b.baseId)) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
@@ -332,7 +359,7 @@ async function enviar() {
   if (!esCap() && st.paso === 'grupo') { st.movil = null; st.chofer = null; st.verOtrasBases = false; irA('movil'); return; }
   st.enviando = true; actualizarBoton(); if (st.paso === 'movil') render();
   try {
-    const personas = ids.map(id => { const p = st.pmap[id]; return { id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId), ...(p.sinPadron ? { sinPadron: true, dni: st.extra[id]?.dni || '', guardia: p.guardia || '' } : {}), ...(p.externo ? { externo: true, baseNombre: p.institucion || 'Otra institución', dni: st.extra[id]?.dni || '', institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}) }; });
+    const personas = ids.map(id => { const p = st.pmap[id]; return { id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId), ...(p.sinPadron ? { sinPadron: true, dni: st.extra[id]?.dni || '', guardia: p.guardia || '' } : {}), ...(p.externo ? { externo: true, baseNombre: p.institucion || 'Otra institución', dni: st.extra[id]?.dni || '', institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}), ...(!p.externo && st.conInst ? { conInstitucion: true, institucion: st.conInst.institucion, dependencia: st.conInst.dependencia } : {}) }; });
     const m = st.movil && st.movil.id !== SIN_MOVIL ? st.movil : null;
     const extra = m ? { movilId: m.id, movilNombre: m.nombre, ...(m.tipo && m.nuevo ? { movilTipo: m.tipo } : {}), choferId: st.chofer && st.chofer !== '_otro' ? st.chofer : '' } : {};
     const res = await db.registrar(eid, personas, { id: st.yo.id, nombre: st.yo.nombre }, extra);
@@ -552,8 +579,8 @@ function render() {
   app.innerHTML = marco(html()); bind(); despues && despues();
 }
 function irA(paso) { st.paso = paso; render(); window.scrollTo(0, 0); }
-function setYo(pid) {
-  st.yo = st.pmap[pid]; st.sel = new Set(); st.q2 = '';
+function setYo(pid, conInst = null) {
+  st.yo = st.pmap[pid]; st.sel = new Set(); st.q2 = ''; st.conInst = conInst;
   st.unMis && st.unMis();
   st.unMis = db.watchMisReportes(eid, r => { st.reps = r; if (st.paso === 'mio') render(); });
   irA(st.regs[pid] ? 'mio' : 'grupo');
@@ -580,7 +607,9 @@ function bindGrupo() {
   app.onclick = e => {
     if (bindComunClick(e)) return;
     if (e.target.closest('#enviar')) { enviar(); return; }
-    if (e.target.closest('[data-comp-sin]')) { st.yo.externo ? modalExterno(true) : modalSinPadron(true); return; }
+    if (e.target.closest('[data-comp-sin]')) { st.yo.externo || st.conInst ? modalExterno(true) : modalSinPadron(true); return; }
+    if (e.target.closest('[data-coninst-quitar]')) { st.conInst = null; render(); return; }
+    if (e.target.closest('[data-coninst]')) { modalConInst(); return; }
     const c = e.target.closest('[data-comp]'); if (!c || c.disabled) return;
     const id = c.dataset.comp;
     st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id);
