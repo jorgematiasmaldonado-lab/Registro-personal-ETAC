@@ -231,6 +231,8 @@ export async function enviarReporte(eid, r) {
   if (res === 'pendiente') return { ok: true, pendiente: true };
   throw res;
 }
+// Borrar un reporte (sólo Administrador, Director y Sub Director, según las reglas)
+export const borrarReporte = (eid, rid) => deleteDoc(doc(fs, 'eventos', eid, 'reportes', rid));
 export const actualizarReporte = (eid, rid, data) => updateDoc(doc(fs, 'eventos', eid, 'reportes', rid), { ...data, ...(data.respuesta !== undefined || data.estado ? { respHora: serverTimestamp() } : {}) });
 
 /* ---------- móviles (padrón por base) ---------- */

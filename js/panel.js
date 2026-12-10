@@ -518,6 +518,7 @@ function vistaPanel(root, eid) {
           ${r.estado === 'nuevo' ? `<button class="btn ghost sm" data-rv="${r.id}">${ic.check('#60a5fa', 16)} Marcar visto</button>` : ''}
           <button class="btn ghost sm" data-rr="${r.id}">${ic.msg(16)} Responder</button>
           ${r.estado !== 'resuelto' ? `<button class="btn ghost sm" data-rs="${r.id}">${ic.check('#22c55e', 16)} Resuelto</button>` : ''}
+          ${esDirector() ? `<button class="iconbtn right" data-rdel="${r.id}" title="Borrar reporte" style="width:36px;height:36px">${ic.trash(16)}</button>` : ''}
         </div></div>`;
     }).join('') || `<div class="muted" style="padding:30px;text-align:center">${reps.length ? 'No hay reportes en este filtro.' : 'Todavía no hay reportes. Los efectivos registrados pueden enviarlos desde su celular (mismo link del QR).'}</div>`;
   }
@@ -692,6 +693,15 @@ function vistaPanel(root, eid) {
     const rv = e.target.closest('[data-rv]'); if (rv) { try { await db.actualizarReporte(eid, rv.dataset.rv, { estado: 'visto', respPor: resp.por }); } catch (er) { toast(esc(errorMsg(er)), 'err'); } return true; }
     const rs = e.target.closest('[data-rs]'); if (rs) { try { await db.actualizarReporte(eid, rs.dataset.rs, { estado: 'resuelto', respPor: resp.por }); } catch (er) { toast(esc(errorMsg(er)), 'err'); } return true; }
     const rr = e.target.closest('[data-rr]'); if (rr) { modalResponder(eid, reps.find(x => x.id === rr.dataset.rr)); return true; }
+    const rd = e.target.closest('[data-rdel]');
+    if (rd) {
+      const r = reps.find(x => x.id === rd.dataset.rdel); if (!r) return true;
+      const desc = `${tipoRep(r.tipo).t} de ${r.autorNombre} (${hora(r.hora)})`;
+      if (!await confirmar(`¿Borrar el reporte <b>${esc(desc)}</b>?<div class="small muted mt8">${esc(String(r.texto || '').slice(0, 120))}</div><div class="small mt8" style="color:#fca5a5">No se puede deshacer. Queda anotado en la bitácora.</div>`, { ok: 'Borrar reporte', peligro: true })) return true;
+      try { await db.borrarReporte(eid, r.id); log('estado', `Reporte borrado: ${desc}`); toast('Reporte borrado', 'info'); }
+      catch (er) { toast(esc(errorMsg(er)), 'err'); }
+      return true;
+    }
     return false;
   }
 

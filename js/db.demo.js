@@ -251,6 +251,7 @@ export async function enviarReporte(eid, r) {
   (S.reportes[eid] = S.reportes[eid] || {})['r' + uid()] = { uid: anonId(), ...r, triage: r.triage || '', pacientes: r.pacientes ?? null, hora: new Date().toISOString(), estado: 'nuevo', respuesta: '', respPor: '', respHora: null };
   cambio(); return { ok: true };
 }
+export async function borrarReporte(eid, rid) { delete S.reportes[eid][rid]; cambio(); }
 export async function actualizarReporte(eid, rid, data) { Object.assign(S.reportes[eid][rid], data, { respHora: new Date().toISOString() }); cambio(); }
 
 /* ---------- sólo demo: simulaciones ---------- */

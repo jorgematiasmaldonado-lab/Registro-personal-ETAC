@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 09/12/2026
+**Última actualización:** 10/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,11 +14,10 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Hora de citación: se puede abrir el evento antes y la duración cuenta desde la citación.
-- Personal de ETAC que viene con otra institución: figura aparte y no suma a su ficha.
-- Personal de otras instituciones y móviles que no están cargados.
-- Punto de trabajo en el mapa con "Cómo llegar" para el efectivo.
-- Reglas de Firebase actualizadas y versión de la app etac-v14.
+- Primer uso real de la app en un operativo (búsqueda en el río).
+- Ahora se pueden borrar reportes de campo de prueba, desde el panel.
+- Lo pueden hacer sólo el Administrador, el Director y el Sub Director, y queda anotado en la bitácora.
+- Versión de la app etac-v15.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
