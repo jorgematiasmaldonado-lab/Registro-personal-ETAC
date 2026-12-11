@@ -43,7 +43,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Estadísticas por base y por efectivo.
 - [x] Despliegues con recambio, días y parte diario.
 - [x] Capas del mapa: KML, KMZ, GPX y ubicaciones de WhatsApp.
-- [ ] Publicar las reglas con la parte de capas del mapa.
+- [x] Publicar las reglas con la parte de capas del mapa.
 - [x] Mapas de recorridos en el informe ejecutivo.
 - [x] Salida y reingreso por turnos en operativos.
 - [ ] Publicar las reglas con la parte de reingresos.
@@ -66,7 +66,6 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 
 ## Próximos pasos
 - Publicar las reglas nuevas, con la parte de reingresos.
-- Publicar las reglas nuevas, con la parte de capas del mapa.
 - Publicar las reglas nuevas en Firebase.
 - Importar la planilla de móviles de Punilla.
 - Probar una capacitación real y un operativo con móviles.
