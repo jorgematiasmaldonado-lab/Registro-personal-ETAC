@@ -14,12 +14,11 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Nuevo: la Mesa puede dar salida a cada efectivo, a varios o a todos los presentes.
-- Las horas se cuentan desde el registro hasta la salida, no hasta el cierre.
-- El efectivo que vuelve otra noche registra un nuevo ingreso con el QR.
-- Al cerrar con gente presente, la app pide la hora de salida.
-- El informe y el Excel muestran los turnos y las horas de cada uno.
-- Versión de la app etac-v20.
+- Se quitaron las horas-persona del informe, de la lista de eventos y de las estadísticas.
+- Nuevo campo "A cargo del operativo", con una o varias personas y su historial de cambios.
+- Tarjeta aparte con las autoridades presentes en el operativo.
+- Las autoridades se pueden sumar como participantes desde el panel, con móvil y chofer.
+- Versión de la app etac-v21.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -46,6 +45,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Publicar las reglas con la parte de capas del mapa.
 - [x] Mapas de recorridos en el informe ejecutivo.
 - [x] Salida y reingreso por turnos en operativos.
+- [x] A cargo del operativo, autoridades presentes y sumarse desde la app.
 - [ ] Publicar las reglas con la parte de reingresos.
 - [ ] Probar la carga de un recorrido real de un celular.
 - [ ] Revisar cómo sale el mapa impreso con el fondo real.

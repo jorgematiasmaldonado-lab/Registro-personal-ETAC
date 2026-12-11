@@ -196,6 +196,7 @@ export async function registrar(eid, personas, por, extra = {}) {
     hora: serverTimestamp(), porId: por?.id || null, porNombre: por?.nombre || null,
     ...(p.sinPadron ? { sinPadron: true } : {}),
     ...(p.externo ? { externo: true, institucion: p.institucion || '', dependencia: p.dependencia || '', cargo: p.cargo || '' } : {}),
+    ...(p.cargo && !p.externo ? { cargo: String(p.cargo).slice(0, 60) } : {}),
     ...(p.conInstitucion ? { conInstitucion: true, institucion: p.institucion || '', dependencia: p.dependencia || '' } : {}),
     ...(extra.movilTipo ? { movilTipo: extra.movilTipo } : {}),
   }))));

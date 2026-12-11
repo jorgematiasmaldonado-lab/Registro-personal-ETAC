@@ -58,6 +58,11 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Autoridades en el operativo
+- **A cargo del operativo:** debajo del título del evento hay una línea "A cargo" con **cambiar**. Se eligen una o varias autoridades de la lista o se escriben a mano (cargo y nombre). Cada cambio queda en la bitácora y el informe muestra quién quedó a cargo y los cambios con horario.
+- **Autoridades presentes:** el panel tiene una tarjeta aparte con los Directores, Sub Directores, Jefes y Sub Jefes de Base registrados en el evento, y si siguen presentes.
+- **Sumarse desde la app:** cuando una autoridad abre un evento en curso y no está registrada, la app pregunta "¿Participás de este operativo?": **Sumarme como participante** (pide el DNI una vez, el móvil y si maneja) o **Sólo ver**. También hay un botón **Sumarme** en la barra del evento.
+
 ## Operativos por turnos: salida y reingreso
 Para operativos de varios días o noches con el evento abierto (por ejemplo, de 00 a 06 hs tres noches seguidas):
 - La Mesa le **da salida** a cada efectivo: de a uno (tocando la hora en la lista), a varios seleccionados o con **Dar salida a presentes**. Se elige la hora; viene puesta la actual. Se puede deshacer.
