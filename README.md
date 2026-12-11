@@ -58,6 +58,15 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Operativos por turnos: salida y reingreso
+Para operativos de varios días o noches con el evento abierto (por ejemplo, de 00 a 06 hs tres noches seguidas):
+- La Mesa le **da salida** a cada efectivo: de a uno (tocando la hora en la lista), a varios seleccionados o con **Dar salida a presentes**. Se elige la hora; viene puesta la actual. Se puede deshacer.
+- Las horas de cada uno se cuentan **desde su registro hasta su salida**, no hasta el cierre del evento.
+- Si vuelve otra noche, escanea el QR, entra con su nombre y toca **Registrar nuevo ingreso**. Se abre otro turno y las horas se suman.
+- El contador muestra los **presentes**; hay filtros Presentes / Con salida / Todos.
+- Al cerrar el evento, si quedan presentes, la app pide la hora de salida (o cerrar sin darles salida).
+- El informe ejecutivo (anexo) muestra ingreso → salida y horas de cada uno, y el Excel suma la hoja **Turnos**.
+
 ## Capas del mapa (KML, KMZ, GPX y ubicaciones de WhatsApp)
 En la pestaña **Mapa**, el botón **Agregar al mapa** (sólo la Mesa) permite cargar:
 - **Archivos KML, KMZ o GPX** (Google Earth, Wikiloc, OsmAnd, apps de rastreo): recorridos con sus km y horario, zonas y puntos.
@@ -159,6 +168,7 @@ eventos/{codigo}           categoria (operativo|capacitacion|despliegue), tipo, 
   estadia/{pid}            periodos [{salida, regreso}] (sólo despliegues)
   sinPadron/{pid}          dni, nombre, baseId, guardia, hora (sólo la Mesa)
   bitacora/{id}            tipo, texto, por, hora
+  ingresos/{id}            pid, hora, porId, porNombre (reingreso del efectivo con el QR)
   capas/{id}               tipo, tipoTxt, nombre, color, efectivo {pid, nombre}, geom (texto JSON), km,
                            desde, hasta, origen (kml|kmz|gpx|ubicacion|whatsapp), enviadoPor, por, hora (sólo la Mesa)
   asignaciones/{pid}       sector, tarea, det, por, hora

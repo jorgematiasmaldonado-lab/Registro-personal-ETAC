@@ -1,6 +1,6 @@
 // Resumen de un evento: se guarda al cerrarlo y alimenta las estadísticas
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
-import { diasDe, relevoDe, isoDia, diasEntre } from './util.js';
+import { diasDe, relevoDe, isoDia, diasEntre, horasDe } from './util.js';
 
 const r1 = x => Math.round(x * 10) / 10;
 
@@ -18,7 +18,8 @@ export function resumenEvento(ev, regs, reps = [], asig = {}, guardiaDe = () => 
   const personas = {}, porBase = {}, porGuardia = {}, moviles = {};
   let horasPersona = 0;
   for (const r of regs) {
-    const h = cap ? (Number(ev.horas) || r1(durEv)) : Math.max(0, (fin - (r.hora?.getTime?.() || fin)) / 3600000);
+    // Operativos: horas reales de cada turno (desde que se registró o reingresó hasta su salida, o el cierre)
+    const h = cap ? (Number(ev.horas) || r1(durEv)) : desp ? 0 : horasDe(r, estadia, fin);
     const g = guardiaDe(r.id) || '';
     // Personal de ETAC que vino con otra institución: figura en el evento pero no suma a su ficha
     if (r.conInstitucion) { conInst++; porBase[r.baseId] = (porBase[r.baseId] || 0) + 1; if (g) porGuardia[g] = (porGuardia[g] || 0) + 1; continue; }

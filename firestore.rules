@@ -78,6 +78,18 @@ service cloud.firestore {
         allow write: if isStaff() && (miBase(evento(eid).baseId) || evento(eid).get('responsableUid', '') == request.auth.uid);
       }
 
+      // Operativos por turnos: el efectivo que ya tuvo salida registra un nuevo ingreso con el QR
+      match /ingresos/{iid} {
+        allow read: if signed();
+        allow create: if signed()
+          && evento(eid).estado == 'abierto'
+          && exists(/databases/$(database)/documents/eventos/$(eid)/registros/$(request.resource.data.pid))
+          && request.resource.data.keys().hasOnly(['pid', 'hora', 'porId', 'porNombre'])
+          && request.resource.data.hora == request.time;
+        allow update: if false;
+        allow delete: if isStaff();
+      }
+
       // Registros: el ID es el del efectivo => imposible duplicar. Nadie puede modificarlos.
       match /registros/{pid} {
         allow read: if signed();

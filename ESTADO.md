@@ -14,11 +14,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- El mapa acepta archivos KML, KMZ y GPX y ubicaciones pegadas de WhatsApp.
-- El informe ejecutivo puede llevar mapas: se tilda al generarlo y se elige fondo de calles o satélite.
-- Sale un mapa por cada recorrido, con inicio y fin, y otro con los puntos lejanos.
-- Los puntos y los reportes de campo con GPS van numerados y se cruzan con una tabla.
-- Versión de la app etac-v19.
+- Nuevo: la Mesa puede dar salida a cada efectivo, a varios o a todos los presentes.
+- Las horas se cuentan desde el registro hasta la salida, no hasta el cierre.
+- El efectivo que vuelve otra noche registra un nuevo ingreso con el QR.
+- Al cerrar con gente presente, la app pide la hora de salida.
+- El informe y el Excel muestran los turnos y las horas de cada uno.
+- Versión de la app etac-v20.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -44,6 +45,8 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Capas del mapa: KML, KMZ, GPX y ubicaciones de WhatsApp.
 - [ ] Publicar las reglas con la parte de capas del mapa.
 - [x] Mapas de recorridos en el informe ejecutivo.
+- [x] Salida y reingreso por turnos en operativos.
+- [ ] Publicar las reglas con la parte de reingresos.
 - [ ] Probar la carga de un recorrido real de un celular.
 - [ ] Revisar cómo sale el mapa impreso con el fondo real.
 - [ ] Publicar las reglas nuevas de Firebase.
@@ -62,6 +65,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Esconder ese texto no alcanza: la página lo necesita. Hay que cambiar el método y reconvertir el padrón.
 
 ## Próximos pasos
+- Publicar las reglas nuevas, con la parte de reingresos.
 - Publicar las reglas nuevas, con la parte de capas del mapa.
 - Publicar las reglas nuevas en Firebase.
 - Importar la planilla de móviles de Punilla.

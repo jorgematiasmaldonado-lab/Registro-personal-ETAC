@@ -9,6 +9,7 @@ import {
   normalizarWA, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable,
   SECTORES_NUM, SUBSECTORES, PARTES_INCENDIO, CARDINALES, TAREAS, etiquetaSector, colorTexto,
   BASE_ETAC, BASE_EXT, etiquetaInst, aplicarMoviles, leerCoordenadas, fmtCoord, linkMapa, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
+  turnosDe, presente, horasDe, conSalidas, conIngresos, fmtHoras,
 } from './util.js';
 import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
@@ -324,11 +325,13 @@ function vistaPanel(root, eid) {
   let ev = undefined, regs = [], reps = [], asig = {}, movEst = {}, bita = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', fm = '', tab = 'personal', frep = 'abiertos';
   let capas = [], capasOcultas = new Set(), capasAbierta = true;
   let fbit = 'todo', bitaAbierta = localStorage.getItem('etac_bita_abierta') === '1';
-  let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá, reg = regresaron)
+  let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá / presentes, reg = regresaron / con salida)
+  let estRaw = {}, ing = {};   // operativos: turnos que carga la Mesa + reingresos de los efectivos
   const sel = new Set(); let mapa = null;
   const esCap = () => ev?.categoria === 'capacitacion';
   const esDes = () => ev?.categoria === 'despliegue';
-  const activo = r => !esDes() || (ev.estado === 'abierto' && enDespliegue(r, est));
+  const esOp = () => !!ev && !esCap() && !esDes();
+  const activo = r => esDes() ? (ev.estado === 'abierto' && enDespliegue(r, est)) : esOp() ? (ev.estado === 'abierto' && presente(r, est)) : true;
   const hasta = () => ev?.cierre || new Date();
   const por = () => st.user.nombre || 'Mesa de Comando';
   const log = (tipo, texto) => db.addBitacora(eid, { tipo, texto, por: por() }).catch(() => {});
@@ -382,7 +385,7 @@ function vistaPanel(root, eid) {
   function esqueleto() {
     $('#pbody').innerHTML = `<div class="pgrid">
       <div style="display:flex;flex-direction:column;gap:16px">
-        <div class="card pad hero" style="${esCap() ? 'background:linear-gradient(140deg,#0f1d3d,#141417 70%);border-color:#1e3a8a' : esDes() ? 'background:linear-gradient(140deg,#2a1d06,#141417 70%);border-color:#854d0e' : ''}"><div class="label" style="color:${esCap() ? '#93c5fd' : esDes() ? '#fcd34d' : '#ff8a82'}">${esCap() ? 'Asistentes a la capacitación' : esDes() ? (ev.estado === 'abierto' ? 'En el despliegue ahora' : 'Efectivos que participaron') : 'Efectivos en el operativo'}</div>
+        <div class="card pad hero" style="${esCap() ? 'background:linear-gradient(140deg,#0f1d3d,#141417 70%);border-color:#1e3a8a' : esDes() ? 'background:linear-gradient(140deg,#2a1d06,#141417 70%);border-color:#854d0e' : ''}"><div class="label" style="color:${esCap() ? '#93c5fd' : esDes() ? '#fcd34d' : '#ff8a82'}">${esCap() ? 'Asistentes a la capacitación' : esDes() ? (ev.estado === 'abierto' ? 'En el despliegue ahora' : 'Efectivos que participaron') : ev.estado === 'abierto' ? 'Presentes en el operativo' : 'Efectivos en el operativo'}</div>
           <div class="bigcount mt8" id="pcount">0</div><div class="chips mt12" id="psub"></div></div>
         ${esDes() ? `<div class="card pad"><div class="label" style="margin-bottom:10px">Relevos</div><div id="prel"></div></div>` : ''}
         ${esCap() ? '' : `<div class="card pad"><div class="row" style="margin-bottom:10px"><div class="label">Móviles y dotaciones</div><span class="xs muted right" id="pmovn"></span></div><div id="pmov"></div>${puedeEv(ev) ? `<button class="btn ghost sm block mt12" data-movmesa>${ic.plus(15)} Agregar móvil</button>` : ''}</div>`}
@@ -427,19 +430,19 @@ function vistaPanel(root, eid) {
   }
   function filtrados() {
     const d = soloDigitos(q); const porDni = d.length >= 3 && d.length === q.replace(/[\s.]/g, '').length;
-    return regs.filter(r => (!esDes() || !fe || (fe === 'act') === activo(r)) && (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fm || (fm === '-' ? !r.movilId : r.movilId === fm)) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
+    return regs.filter(r => (!(esDes() || esOp()) || !fe || (fe === 'act') === activo(r)) && (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fm || (fm === '-' ? !r.movilId : r.movilId === fm)) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
   }
   function resumen() {
     const n = regs.length;
     const nAct = regs.filter(activo).length;
-    $('#pcount').textContent = esDes() && ev.estado === 'abierto' ? nAct : n;
-    $('#tcp').textContent = esDes() ? nAct : n;
+    $('#pcount').textContent = (esDes() || esOp()) && ev.estado === 'abierto' ? nAct : n;
+    $('#tcp').textContent = esDes() || (esOp() && ev.estado === 'abierto') ? nAct : n;
     const hace10 = Date.now() - 10 * 60000;
     const recientes = regs.filter(r => r.hora && r.hora.getTime() > hace10).length;
     const nb = new Set(regs.map(r => r.baseId)).size;
     const t = turno();
     if (esDes()) pintarRelevos();
-    $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">Día ${diasEntre(ev.salida, isoDia(hasta()))}</span>` : `<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
+    $('#psub').innerHTML = esDes() ? `<span class="chip">${n - nAct} regresaron</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span><span class="chip" style="color:#fcd34d;border-color:#854d0e">Relevo ${ev.relevo || 1}</span><span class="chip">Día ${diasEntre(ev.salida, isoDia(hasta()))}</span>` : `${esOp() && n - nAct && ev.estado === 'abierto' ? `<span class="chip" style="color:#c4b5fd;border-color:#4c1d95">${n - nAct} con salida · ${n} en total</span>` : ''}<span class="chip" style="color:#86efac;border-color:#14532d">▲ +${recientes} últimos 10 min</span><span class="chip">${nb} base${nb === 1 ? '' : 's'}</span>${t ? `<span class="chip">De turno: Guardia ${t}</span>` : ''}${regs.some(r => r.pendiente) ? '<span class="chip">sincronizando…</span>' : ''}`;
     const nsp = sinPadron().length;
     const nex = regs.filter(r => r.externo).length, nci = regs.filter(r => r.conInstitucion).length;
     if (nex || nci) $('#psub').insertAdjacentHTML('afterbegin', `<span class="chip" style="color:#fcd34d;border-color:#854d0e">${regs.length - nex - nci} ETAC${nci ? ` + ${nci} ETAC con otra inst.` : ''}${nex ? ` + ${nex} otras inst.` : ''}</span>`);
@@ -460,7 +463,9 @@ function vistaPanel(root, eid) {
     const cg = { A: 0, B: 0, C: 0, '': 0 }; regs.forEach(r => cg[guardiaDe(r.id)] = (cg[guardiaDe(r.id)] || 0) + 1);
     const maxg = Math.max(1, ...Object.values(cg));
     $('#pguard').innerHTML = [...GUARDIAS, ''].filter(g => g || cg['']).map(g => `<button class="baserow" data-fg="${g || '-'}" style="${fg && fg !== g ? 'opacity:.35' : ''}"><span class="n">${g ? 'Guardia ' + g : 'Sin guardia'}${g && g === t ? ' <span class="gchip turno" style="height:18px;font-size:10px">TURNO</span>' : ''}</span><div class="bar"><div style="width:${cg[g] / maxg * 100}%;background:${g === t ? '#22c55e' : '#71717a'}"></div></div><b>${cg[g]}</b></button>`).join('');
-    $('#fchips').innerHTML = (esDes() ? [['act', `Siguen allá (${nAct})`], ['reg', `Regresaron (${n - nAct})`], ['', `Todos (${n})`]].map(([k, t]) => `<button class="chip ${fe === k ? 'on' : ''}" data-fe="${k}" style="${fe === k ? 'background:#a16207;border-color:#a16207' : ''}">${t}</button>`).join('') + '<span style="width:8px"></span>' : '') + `<button class="chip ${fb || fg || fs || fm ? '' : 'on'}" data-fb="">${esDes() ? 'Todas las bases' : `Todas (${n})`}</button>` + (fs ? `<button class="chip on" data-fs="${esc(fs)}">${fs === '-' ? 'Sin asignar' : esc(fs)} ✕</button>` : '') + (fm ? `<button class="chip on" data-fm="${esc(fm)}">${fm === '-' ? 'Sin móvil' : esc(st.mmap[fm]?.nombre || regs.find(r => r.movilId === fm)?.movilNombre || 'Móvil')} ✕</button>` : '') + lista.filter(b => cnt[b.id] || fb === b.id).map(b => `<button class="chip ${fb === b.id ? 'on' : ''}" data-fb="${b.id}"><span class="dot" style="background:${fb === b.id ? '#fff' : col(b.id)}"></span>${esc(b.nombre)} (${cnt[b.id] || 0})</button>`).join('')
+    const opT = esOp() && ev.estado === 'abierto';
+    $('#fchips').innerHTML = (esDes() || (opT && (n - nAct || conSalidas(est))) ? [['act', esDes() ? `Siguen allá (${nAct})` : `Presentes (${nAct})`], ['reg', esDes() ? `Regresaron (${n - nAct})` : `Con salida (${n - nAct})`], ['', `Todos (${n})`]].map(([k, t]) => `<button class="chip ${fe === k ? 'on' : ''}" data-fe="${k}" style="${fe === k ? `background:${esDes() ? '#a16207' : '#6d28d9'};border-color:${esDes() ? '#a16207' : '#6d28d9'}` : ''}">${t}</button>`).join('') + '<span style="width:8px"></span>' : '')
+      + (opT && nAct && puedeEv(ev) ? `<button class="chip" data-salpres style="background:#4c1d95;border-color:#6d28d9;color:#fff;font-weight:700">⏏ Dar salida a presentes (${nAct})</button><span style="width:8px"></span>` : '') + `<button class="chip ${fb || fg || fs || fm ? '' : 'on'}" data-fb="">${esDes() ? 'Todas las bases' : `Todas (${n})`}</button>` + (fs ? `<button class="chip on" data-fs="${esc(fs)}">${fs === '-' ? 'Sin asignar' : esc(fs)} ✕</button>` : '') + (fm ? `<button class="chip on" data-fm="${esc(fm)}">${fm === '-' ? 'Sin móvil' : esc(st.mmap[fm]?.nombre || regs.find(r => r.movilId === fm)?.movilNombre || 'Móvil')} ✕</button>` : '') + lista.filter(b => cnt[b.id] || fb === b.id).map(b => `<button class="chip ${fb === b.id ? 'on' : ''}" data-fb="${b.id}"><span class="dot" style="background:${fb === b.id ? '#fff' : col(b.id)}"></span>${esc(b.nombre)} (${cnt[b.id] || 0})</button>`).join('')
       + GUARDIAS.filter(g => cg[g]).map(g => `<button class="chip ${fg === g ? 'on' : ''}" data-fg="${g}">Guardia ${g} (${cg[g]})</button>`).join('');
     const pq = $('#pqr');
     if (pq && ev && ev.estado === 'abierto' && !pq.dataset.ok) {
@@ -469,6 +474,61 @@ function vistaPanel(root, eid) {
       dibujarQR($('#pqrimg'), linkRegistro(eid), 256).catch(() => { $('#pqrimg').innerHTML = '<div class="xs" style="color:#000">QR sin conexión</div>'; });
     } else if (pq && ev && ev.estado !== 'abierto') { pq.dataset.ok = ''; pq.innerHTML = `<div class="small muted">Evento cerrado · no acepta registros nuevos.</div>`; }
   }
+  // Operativos: ingreso, salida y horas de cada efectivo
+  function celdaTurno(r, puede) {
+    const t = turnosDe(r, est), u = t[t.length - 1], fin = (ev.cierre || new Date()).getTime();
+    const multi = t.length > 1 || fecha(new Date(t[0].desde)) !== fecha(new Date(fin));
+    const fh = ms => (multi ? fecha(new Date(ms)).slice(0, 5) + ' ' : '') + hora(new Date(ms));
+    const linea = u.hasta ? `<span style="color:#c4b5fd">salió ${hora(new Date(u.hasta))}</span>` : `<span style="color:#86efac">● presente</span>`;
+    return `<button ${puede ? `data-salida="${r.id}"` : 'disabled'} style="text-align:left;white-space:nowrap" title="Ingreso, salida y horas"><span style="color:#d4d4d8">${fh(u.desde)}</span>${t.length > 1 ? ` <span class="xs" style="color:#fcd34d">${t.length}° turno</span>` : ''}<div class="xs">${linea} · ${fmtHoras(horasDe(r, est, fin))} h</div></button>`;
+  }
+  function modalSalida(ids, cerrar = false) {
+    const lista = ids.map(id => regs.find(r => r.id === id)).filter(Boolean);
+    const pres = lista.filter(r => presente(r, est)), fuera = lista.filter(r => !presente(r, est));
+    const uno = lista.length === 1 ? lista[0] : null, abierto = ev.estado === 'abierto';
+    const loc = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    return new Promise(res => {
+      let listo = false; const fin = v => { if (!listo) { listo = true; res(v); } };
+      const m = modal(`<h2>${cerrar ? 'Cerrar el evento' : 'Dar salida'}</h2>
+        <div class="small muted mt8">${cerrar ? `Hay <b style="color:#fff">${pres.length} presente${pres.length === 1 ? '' : 's'}</b>. Elegí la hora de salida: sus horas se cuentan hasta ahí. Después se cierra el evento.` : uno ? `<b style="color:#fff">${esc(uno.nombre)}</b>` : `${lista.length} efectivos seleccionados`}</div>
+        ${uno ? `<div class="card pad mt12 small" style="line-height:1.7">${turnosDe(uno, est).map((t, i) => `Turno ${i + 1}: ${fechaHora(new Date(t.desde))} → ${t.hasta ? fechaHora(new Date(t.hasta)) : '<span style="color:#86efac">presente</span>'}`).join('<br>')}<div class="mt8">Total: <b>${fmtHoras(horasDe(uno, est, (ev.cierre || new Date()).getTime()))} h</b></div></div>` : ''}
+        ${pres.length && abierto ? `<label class="field"><span class="label">Hora de salida</span><input class="input" id="shora" type="datetime-local" value="${loc(new Date())}"></label>
+          ${!uno && fuera.length ? `<div class="xs muted">${fuera.length} ya tenía${fuera.length === 1 ? '' : 'n'} salida: no se toca${fuera.length === 1 ? '' : 'n'}.</div>` : ''}
+          <div id="serr" class="small mt12" style="color:#f87171"></div>
+          <button class="btn big block mt16" id="sok" style="background:#6d28d9;border-color:#6d28d9">${cerrar ? 'Dar salida y cerrar el evento' : pres.length > 1 ? `Dar salida a ${pres.length}` : 'Dar salida'}</button>` : ''}
+        ${uno && !pres.length && abierto ? `<button class="btn ghost block mt16" id="sdes">Deshacer la salida (sigue presente)</button><div class="xs muted mt8">Si vuelve otra noche, que escanee el QR y toque “Registrar nuevo ingreso”.</div>` : ''}
+        ${!uno && !pres.length ? '<div class="small mt12">Ninguno de los seleccionados está presente.</div>' : ''}
+        ${cerrar ? '<button class="btn ghost block mt8" id="ssin">Cerrar sin dar salida (cuentan hasta el cierre)</button>' : ''}`, { onClose: () => fin(false) });
+      const guardar = async (cambios, texto) => {
+        await db.setTurnos(eid, cambios, por());
+        cambios.forEach(x => { estRaw[x.pid] = { ...(estRaw[x.pid] || {}), turnos: x.turnos }; }); est = conIngresos(estRaw, ing);
+        log('salida', texto); sel.clear(); resumen(); filas();
+      };
+      const ok = $('#sok', m.el); const horaDef = $('#shora', m.el)?.value;
+      if (ok) ok.onclick = async () => {
+        const v = $('#shora', m.el).value; const err = t => { $('#serr', m.el).textContent = t; };
+        // Si no tocó la hora, vale "ahora" exacto (el campo sólo muestra minutos)
+        let hs = v === horaDef ? Date.now() : new Date(v).getTime();
+        pres.forEach(r => { const d = turnosDe(r, est).at(-1).desde; if (hs < d && d - hs < 60000) hs = d; });
+        if (!isFinite(hs)) return err('Indicá la fecha y hora de salida.');
+        if (hs > Date.now() + 3 * 3600000) return err('La salida no puede ser más de 3 horas adelante.');
+        const antes = pres.find(r => { const t = turnosDe(r, est); return hs < t[t.length - 1].desde; });
+        if (antes) return err(`La salida no puede ser antes del ingreso de ${antes.nombre} (${fechaHora(new Date(turnosDe(antes, est).at(-1).desde))}).`);
+        ok.disabled = true; ok.textContent = 'Guardando…';
+        try {
+          await guardar(pres.map(r => { const t = turnosDe(r, est); t[t.length - 1].hasta = hs; return { pid: r.id, turnos: t }; }),
+            `Salida ${fechaHora(new Date(hs))}: ${pres.length === 1 ? pres[0].nombre : pres.length + ' efectivos'}`);
+          toast(pres.length === 1 ? 'Salida registrada' : `Salida registrada a ${pres.length} efectivos`); listo = true; m.close(); res(true);
+        } catch (er) { ok.disabled = false; ok.textContent = 'Dar salida'; err(errorMsg(er)); }
+      };
+      const des = $('#sdes', m.el);
+      if (des) des.onclick = async () => {
+        try { const t = turnosDe(uno, est); t[t.length - 1].hasta = null; await guardar([{ pid: uno.id, turnos: t }], `Se deshizo la salida de ${uno.nombre}`); toast('Sigue presente'); listo = true; m.close(); res(true); }
+        catch (er) { toast(esc(errorMsg(er)), 'err'); }
+      };
+      const sin = $('#ssin', m.el); if (sin) sin.onclick = () => { listo = true; m.close(); res(true); };
+    });
+  }
   function filas() {
     const lista = filtrados().sort((a, b) => b.hora - a.hora);
     const ahora = Date.now(); const t = turno();
@@ -476,14 +536,14 @@ function vistaPanel(root, eid) {
     const puede = puedeEv(ev); const cap = esCap(), des = esDes();
     for (const id of [...sel]) if (!regs.some(r => r.id === id)) sel.delete(id);
     const sb = $('#selbar'); sb.classList.toggle('hide', !sel.size);
-    sb.innerHTML = sel.size ? `<b>${sel.size} seleccionado${sel.size > 1 ? 's' : ''}</b>${cap ? '' : `<button class="btn red sm" data-asig="sel">${ic.pin(15)} Asignar sector / tarea</button><button class="btn ghost sm" data-quitar="sel">Quitar asignación</button>`}${!cap && puede ? `<button class="btn ghost sm" data-movmesa="sel">🚒 Pasar a un móvil</button>` : ''}${des && puede ? `<button class="btn sm" data-fechas="sel" style="background:#854d0e;border-color:#a16207">Salida / regreso</button>` : ''}<button class="btn ghost sm right" data-limpiar>Limpiar selección</button>` : '';
+    sb.innerHTML = sel.size ? `<b>${sel.size} seleccionado${sel.size > 1 ? 's' : ''}</b>${cap ? '' : `<button class="btn red sm" data-asig="sel">${ic.pin(15)} Asignar sector / tarea</button><button class="btn ghost sm" data-quitar="sel">Quitar asignación</button>`}${!cap && puede ? `<button class="btn ghost sm" data-movmesa="sel">🚒 Pasar a un móvil</button>` : ''}${des && puede ? `<button class="btn sm" data-fechas="sel" style="background:#854d0e;border-color:#a16207">Salida / regreso</button>` : ''}${esOp() && puede && ev.estado === 'abierto' ? `<button class="btn sm" data-salida="sel" style="background:#4c1d95;border-color:#6d28d9">⏏ Dar salida</button>` : ''}<button class="btn ghost sm right" data-limpiar>Limpiar selección</button>` : '';
     const sa = $('#selall'); if (sa) { const vis = lista.map(r => r.id); sa.checked = vis.length > 0 && vis.every(id => sel.has(id)); }
     $('#rows').innerHTML = lista.map(r => {
       const nuevo = nuevos.has(r.id) && ahora - nuevos.get(r.id) < 90000;
       const por = r.porId === r.id ? 'Él/ella mismo/a' : (r.porNombre || '—');
       const g = guardiaDe(r.id);
       const a = asig[r.id];
-      return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}${des && !activo(r) ? ';opacity:.55' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${des ? `<span class="xs">${fecha(r.hora).slice(0, 5)}</span><br>` : ''}${hora(r.hora)}</td>
+      return `<tr class="${nuevo ? 'nuevo' : ''}" style="${sel.has(r.id) ? 'background:rgba(227,36,27,.10)' : ''}${(des || (esOp() && ev.estado === 'abierto')) && !activo(r) ? ';opacity:.55' : ''}"><td><input type="checkbox" data-sel="${r.id}" ${sel.has(r.id) ? 'checked' : ''}></td><td class="muted">${des ? `<span class="xs">${fecha(r.hora).slice(0, 5)}</span><br>` : ''}${esOp() ? celdaTurno(r, puede) : hora(r.hora)}</td>
         <td><div class="row" style="gap:10px">${avatar(r.nombre, col(r.baseId))}<span class="b">${esc(r.nombre)}</span>${r.sinPadron && !st.pmap[r.id] ? '<button class="tag" data-sinpad style="background:#a16207;border:0;cursor:pointer" title="Se registró sin figurar en el padrón">SIN PADRÓN</button>' : ''}${nuevo ? '<span class="tag">NUEVO</span>' : ''}${r.pendiente ? '<span class="tag gray">enviando</span>' : ''}</div></td>
         <td class="col-m-hide" style="color:#c4c4cc">${st.dni[r.id] ? fmtDni(st.dni[r.id]) : '***' + esc(st.pmap[r.id]?.dniFin || '')}</td>
         <td><span class="row" style="gap:7px"><span style="width:9px;height:9px;border-radius:50%;background:${col(r.baseId)};flex:none"></span>${esc(origen(r))}</span>${r.externo ? `<div class="xs" style="color:#fcd34d">${esc(r.cargo || 'Otra institución')}</div>` : ''}${r.conInstitucion ? `<div class="xs" style="color:#fcd34d">Con ${esc(etiquetaInst(r))}</div>` : ''}</td>
@@ -811,7 +871,8 @@ function vistaPanel(root, eid) {
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
   const unCap = db.watchCapas(eid, c => { capas = c.sort((a, b) => (a.hora || 0) - (b.hora || 0)); pintarCapas(); }, () => {});
   const unSp = db.watchSinPadron(eid, m => { sp = m; Object.entries(m).forEach(([id, x]) => { if (x.dni) { st.dniSinPadron[id] = x.dni; if (!st.dni[id]) st.dni[id] = x.dni; } }); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
-  const unEst = db.watchEstadia(eid, e => { est = e; if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
+  const unEst = db.watchEstadia(eid, e => { estRaw = e; est = conIngresos(estRaw, ing); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
+  const unIng = db.watchIngresos(eid, x => { ing = x; est = conIngresos(estRaw, ing); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const tick = setInterval(() => { if ($('#rows')) { filas(); resumen(); } }, 30000);
 
   root.onclick = async e => {
@@ -827,6 +888,8 @@ function vistaPanel(root, eid) {
     const cd = e.target.closest('[data-capdel]'); if (cd) { const cp = capas.find(x => x.id === cd.dataset.capdel); if (cp && await confirmar(`¿Borrar <b>${esc(cp.nombre)}</b> del mapa?`, { ok: 'Borrar', peligro: true })) { try { await db.borrarCapa(eid, cp.id); log('mapa', `Se borró del mapa: ${cp.nombre}`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
     const mm = e.target.closest('[data-movmesa]'); if (mm) { modalMovilMesa(mm.dataset.movmesa === 'sel' ? [...sel] : []); return; }
     const feb = e.target.closest('[data-fe]'); if (feb) { fe = feb.dataset.fe; sel.clear(); resumen(); filas(); return; }
+    const sal = e.target.closest('[data-salida]'); if (sal) { modalSalida(sal.dataset.salida === 'sel' ? [...sel] : [sal.dataset.salida]); return; }
+    if (e.target.closest('[data-salpres]')) { modalSalida(regs.filter(activo).map(r => r.id)); return; }
     const fch = e.target.closest('[data-fechas]'); if (fch) { modalFechas(fch.dataset.fechas === 'sel' ? [...sel] : [fch.dataset.fechas]); return; }
     const fmb = e.target.closest('[data-fm]'); if (fmb) { fm = fm === fmb.dataset.fm ? '' : fmb.dataset.fm; resumen(); filas(); return; }
     const mv = e.target.closest('[data-movil]'); if (mv) { modalMovil(mv.dataset.movil); return; }
@@ -867,7 +930,7 @@ function vistaPanel(root, eid) {
     if (a === 'asistencia') informes.imprimirAsistencia(ctx(), ev, regs);
     if (a === 'constancias') informes.modalConstancias(ctx(), ev, regs);
     if (a === 'editcap') modalEditarCapacitacion(ev);
-    if (a === 'cerrar' && await confirmar(esCap() ? '¿Cerrar la capacitación? Ya no se aceptan registros y quedan disponibles las constancias.' : esDes() ? `¿Cerrar el despliegue? Los ${regs.filter(activo).length} que siguen allá quedan con regreso hoy y se calculan los días de cada uno.` : '¿Cerrar el evento? Ya no se aceptarán registros ni reportes nuevos.', { ok: esCap() ? 'Cerrar capacitación' : esDes() ? 'Cerrar despliegue' : 'Cerrar evento', peligro: true })) {
+    if (a === 'cerrar' && (esOp() && regs.some(activo) ? await modalSalida(regs.filter(activo).map(r => r.id), true) : await confirmar(esCap() ? '¿Cerrar la capacitación? Ya no se aceptan registros y quedan disponibles las constancias.' : esDes() ? `¿Cerrar el despliegue? Los ${regs.filter(activo).length} que siguen allá quedan con regreso hoy y se calculan los días de cada uno.` : '¿Cerrar el evento? Ya no se aceptarán registros ni reportes nuevos.', { ok: esCap() ? 'Cerrar capacitación' : esDes() ? 'Cerrar despliegue' : 'Cerrar evento', peligro: true }))) {
       try {
         const evc = { ...ev, cierre: new Date() };
         if (esDes()) { const hoy = isoDia(new Date()); const abiertos = regs.filter(activo); if (abiertos.length) await db.setEstadias(eid, abiertos.map(r => { const p = periodosDe(r, est).map(x => ({ ...x })); p[p.length - 1].regreso = hoy; return { pid: r.id, periodos: p }; }), por()); abiertos.forEach(r => { const p = periodosDe(r, est).map(x => ({ ...x })); p[p.length - 1].regreso = hoy; est[r.id] = { periodos: p }; }); }
@@ -883,7 +946,7 @@ function vistaPanel(root, eid) {
   };
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', 'moviles', '*'].includes(kind)) todo(); },
-    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); unCap(); clearInterval(tick); mapa?.m?.remove(); },
+    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); unCap(); unIng(); clearInterval(tick); mapa?.m?.remove(); },
   };
 }
 
@@ -1014,7 +1077,7 @@ function modalAsignar(ev, ids, asig, regs, alTerminar, titulo) {
 
 /* ---------- BITÁCORA: entradas automáticas + anotadas ---------- */
 // Devuelve una lista ordenada por hora: {hora, tipo, color, html, texto, por, id?}
-const COLOR_BITA = { mapa: '#38bdf8', evento: '#e3241b', llegada: '#22c55e', reporte: '#f59e0b', respuesta: '#60a5fa', asignacion: '#a78bfa', movil: '#38bdf8', nota: '#f4f4f5', estado: '#e3241b' };
+const COLOR_BITA = { salida: '#a78bfa', mapa: '#38bdf8', evento: '#e3241b', llegada: '#22c55e', reporte: '#f59e0b', respuesta: '#60a5fa', asignacion: '#a78bfa', movil: '#38bdf8', nota: '#f4f4f5', estado: '#e3241b' };
 function itemsBitacora(ev, regs, reps, bita) {
   if (!ev) return [];
   const it = [];
@@ -1255,6 +1318,13 @@ async function exportarEvento(ev, regs, reps = [], asig = {}, extra = {}) {
       const ws4 = X.utils.aoa_to_sheet([['Móvil', 'Tipo', 'Estado en el operativo', 'Chofer', 'Dotación', 'Integrantes'], ...Object.entries(dm).map(([id, d]) => [d.n, st.mmap[id]?.tipo || '', ({ operativo: 'Operativo', fuera_servicio: 'Fuera de servicio', en_base: 'Volvió a base' })[extra.movEst?.[id]?.estado || 'operativo'], d.ch, d.dot.length, d.dot.join(', ')])]);
       ws4['!cols'] = [{ wch: 14 }, { wch: 8 }, { wch: 20 }, { wch: 28 }, { wch: 9 }, { wch: 90 }];
       X.utils.book_append_sheet(wb, ws4, 'Móviles');
+    }
+    if (!des && ev.categoria !== 'capacitacion' && conSalidas(extra.est)) {
+      const finT = (ev.cierre || new Date()).getTime(); const ft = [];
+      regs.slice().sort((x, y) => x.nombre.localeCompare(y.nombre)).forEach(r => { const t = turnosDe(r, extra.est); t.forEach((x, i) => ft.push([i ? '' : r.nombre, i ? '' : (st.dni[r.id] || ''), i ? '' : baseNombre(r.baseId), i + 1, fechaHora(new Date(x.desde)), x.hasta ? fechaHora(new Date(x.hasta)) : 'Sin salida (hasta el cierre)', Math.round((((x.hasta || finT) - x.desde) / 3600000) * 10) / 10, i ? '' : Math.round(horasDe(r, extra.est, finT) * 10) / 10])); });
+      const wst = X.utils.aoa_to_sheet([['Apellido y nombre', 'DNI', 'Base', 'Turno', 'Ingreso', 'Salida', 'Horas del turno', 'Total horas'], ...ft]);
+      wst['!cols'] = [{ wch: 34 }, { wch: 12 }, { wch: 18 }, { wch: 7 }, { wch: 17 }, { wch: 26 }, { wch: 14 }, { wch: 11 }];
+      X.utils.book_append_sheet(wb, wst, 'Turnos');
     }
     if (extra.capas?.length) {
       const filasC = extra.capas.map(cp => { const f = featsDe(cp); const p = f.find(x => x.t === 'punto'); return [tipoCapa(cp.tipo, cp.tipoTxt).t === 'Otro' && cp.tipoTxt ? cp.tipoTxt : tipoCapa(cp.tipo, cp.tipoTxt).t, cp.nombre, cp.efectivo?.nombre || cp.enviadoPor || '', cp.km || '', cp.desde ? fechaHora(new Date(cp.desde)) : '', cp.hasta ? fechaHora(new Date(cp.hasta)) : '', p ? `${p.c[0][0]}, ${p.c[0][1]}` : '', (cp.origen || '').toUpperCase()]; });

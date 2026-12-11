@@ -1,7 +1,7 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import db from './db.js';
-import { aplicarMoviles, INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia } from './util.js';
+import { aplicarMoviles, INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia, fecha, turnosDe, presente, conIngresos } from './util.js';
 
 import { imprimirConstancias } from './informes.js';
 
@@ -57,7 +57,7 @@ function modalSinPadron(paraCompanero) {
 const st = {
   ev: undefined, bases: [], padron: [], pmap: {}, regs: {}, reps: [], cargado: { ev: false, padron: false, regs: false, bases: false },
   paso: 'buscar', q: '', q2: '', yo: null, sel: new Set(), enviando: false, resultado: null, noSoyYo: false,
-  rep: null, unMis: null, asig: {}, asigCargada: false,
+  rep: null, unMis: null, asig: {}, asigCargada: false, est: {}, ing: {},
   extra: {},   // personas que no figuran en el padrón (agregadas a mano en este celular)
   moviles: [], movil: null, chofer: null, verOtrasBases: false,
 };
@@ -433,10 +433,20 @@ function pedirConstancia() {
   };
   $('#csin', m.el).onclick = () => gen('');
 }
+// Operativos por turnos: si la Mesa le dio salida, puede registrar un nuevo ingreso (otra noche / otro día)
+function tarjetaSalida() {
+  if (esCap() || st.ev?.categoria === 'despliegue' || !st.yo || !st.regs[st.yo.id]) return '';
+  const r = st.regs[st.yo.id], e = conIngresos(st.est, st.ing), t = turnosDe(r, e), u = t[t.length - 1];
+  if (!u.hasta) return t.length > 1 ? `<div class="card pad mt16 small" style="border-color:#14532d;color:#86efac">● Presente · nuevo ingreso ${fecha(new Date(u.desde)).slice(0, 5)} ${hora(new Date(u.desde))} (turno ${t.length})</div>` : '';
+  return `<div class="card pad mt16" style="border-color:#6d28d9;background:linear-gradient(135deg,#1e1033,#141417)">
+    <div class="label" style="color:#c4b5fd">Tenés salida</div>
+    <div class="small mt8">La Mesa de Comando te dio salida el ${fecha(new Date(u.hasta)).slice(0, 5)} a las ${hora(new Date(u.hasta))}.${abierto() ? ' Si volvés a este operativo, registrá tu nuevo ingreso al llegar.' : ''}</div>
+    ${abierto() ? `<button class="btn big block mt16" data-reingreso style="background:#6d28d9;border-color:#6d28d9" ${st.enviando ? 'disabled' : ''}>${st.enviando ? 'Registrando…' : 'Registrar nuevo ingreso'}</button>` : ''}</div>`;
+}
 function pasoMio() {
   if (esCap()) return pasoMioCapacitacion();
   const reps = st.reps.slice().sort((a, b) => b.hora - a.hora);
-  return `${evBanner()}${tarjetaYo()}${tarjetaAsignacion()}
+  return `${evBanner()}${tarjetaYo()}${tarjetaSalida()}${tarjetaAsignacion()}
     ${abierto() ? `<button class="btn red big block mt20" data-reportar>${ic.msg(20)} Enviar reporte a Mesa de Comando</button>
     <div class="row mt12" style="gap:10px"><button class="btn ghost grow" data-urgente style="border-color:#7f1d1d;color:#fca5a5">URGENTE</button><button class="btn ghost grow" data-comp-add>${ic.users(18)} Registrar compañeros</button></div>` : ''}
     <div class="label mt24">Mis reportes (${reps.length})</div>
@@ -622,6 +632,16 @@ function bindGrupo() {
 function bindComunClick(e) {
   if (e.target.closest('[data-cambiar]')) { st.noSoyYo = true; st.q = ''; irA('buscar'); return true; }
   if (e.target.closest('[data-mio]')) { st.rep = null; st.resultado = null; irA('mio'); return true; }
+  if (e.target.closest('[data-reingreso]')) {
+    if (st.enviando) return true; st.enviando = true; render();
+    db.reingresar(eid, st.yo.id, { id: st.yo.id, nombre: st.yo.nombre }).then(res => {
+      st.enviando = false;
+      if (res && res !== 'ok' && res.code) { toast(String(res.code).includes('permission') ? 'No se pudo: el evento está cerrado.' : esc(errorMsg(res)), 'err'); render(); return; }
+      (st.ing[st.yo.id] = st.ing[st.yo.id] || []).push(Date.now()); render();
+      toast(navigator.onLine ? 'Nuevo ingreso registrado. ¡Buen turno!' : 'Nuevo ingreso guardado: se envía cuando haya señal.', 'info', 5000);
+    });
+    return true;
+  }
   if (e.target.closest('[data-reportar]')) { st.rep = { tipo: 'atencion', triage: '', pacientes: null, texto: '', frases: [], lugar: '', geo: null }; irA('reporte'); pedirGps(true); return true; }
   if (e.target.closest('[data-urgente]')) { st.rep = { tipo: 'urgente', triage: '', pacientes: null, texto: '', frases: [], lugar: '', geo: null }; irA('reporte'); pedirGps(); return true; }
   if (e.target.closest('[data-comp-add]')) { irA('grupo'); return true; }
@@ -686,6 +706,8 @@ async function iniciar() {
     st.asigCargada = true;
     if (st.paso === 'mio') render();
   }, () => {});
+  db.watchEstadia(eid, x => { st.est = x; if (st.paso === 'mio') render(); }, () => {});
+  db.watchIngresos(eid, x => { st.ing = x; if (st.paso === 'mio') render(); }, () => {});
   db.watchMovilEstado(eid, m => { st.movEst = m; if (st.paso === 'mio') { const y = scrollY; render(); scrollTo(0, y); } }, () => {});
   db.watchMoviles(m => { st.moviles = m; if (st.paso === 'movil') refrescar(); }, () => {});
   db.watchRegistros(eid, r => { st.regs = Object.fromEntries(r.map(x => [x.id, x])); if (st.cargado.padron) armarPmap(); st.cargado.regs = true; refrescar(); }, fallo);

@@ -1,7 +1,7 @@
 // Capa de datos con Firebase (Auth + Firestore)
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import { firebaseConfig } from './config.js';
-import { norm, personaId, soloDigitos } from './util.js';
+import { norm, personaId, soloDigitos , conIngresos } from './util.js';
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, signInAnonymously, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, serverTimestamp, writeBatch, deleteField, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
@@ -150,7 +150,7 @@ export const setWhatsappEvento = (id, whatsapp) => updateDoc(doc(fs, 'eventos', 
 // Borra el evento con todos sus registros, reportes y asignaciones (sólo Administrador)
 export async function borrarEvento(eid, progreso) {
   let total = 0;
-  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia', 'sinPadron', 'capas']) {
+  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia', 'sinPadron', 'capas', 'ingresos']) {
     const snap = await getDocs(collection(fs, 'eventos', eid, sub));
     for (let i = 0; i < snap.docs.length; i += 400) {
       const b = writeBatch(fs);
@@ -162,12 +162,24 @@ export async function borrarEvento(eid, progreso) {
 }
 export const setEstadoEvento = (id, estado, resumen) => updateDoc(doc(fs, 'eventos', id), { estado, cierre: estado === 'cerrado' ? serverTimestamp() : null, ...(resumen ? { resumen } : {}) });
 export const setResumenEvento = (id, resumen) => updateDoc(doc(fs, 'eventos', id), { resumen });
+/* ---------- operativos por turnos: salida que da la Mesa y reingreso del efectivo ---------- */
+export async function setTurnos(eid, lista, por) {
+  for (let i = 0; i < lista.length; i += 400) {
+    const b = writeBatch(fs);
+    lista.slice(i, i + 400).forEach(x => b.set(doc(fs, 'eventos', eid, 'estadia', x.pid), { turnos: x.turnos, por: por || '', hora: serverTimestamp() }));
+    await b.commit();
+  }
+}
+const ingresosDe = docs => { const m = {}; docs.forEach(d => { const x = d.data({ serverTimestamps: 'estimate' }); const h = fecha(x.hora)?.getTime() || Date.now(); (m[x.pid] = m[x.pid] || []).push(h); }); return m; };
+export const watchIngresos = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'ingresos'), s => cb(ingresosDe(s.docs)), logErr(onErr));
+export const reingresar = (eid, pid, por) => escribir(setDoc(doc(collection(fs, 'eventos', eid, 'ingresos')), { pid, hora: serverTimestamp(), porId: por?.id || null, porNombre: por?.nombre || null }));
+
 export const editarEvento = (id, data) => updateDoc(doc(fs, 'eventos', id), data);
 // Lee todo un evento de una vez (para recalcular estadísticas de eventos viejos)
 export async function leerEventoCompleto(eid) {
-  const [r, p, a, m, e] = await Promise.all(['registros', 'reportes', 'asignaciones', 'movilEstado', 'estadia'].map(c => getDocs(collection(fs, 'eventos', eid, c))));
+  const [r, p, a, m, e, ing] = await Promise.all(['registros', 'reportes', 'asignaciones', 'movilEstado', 'estadia', 'ingresos'].map(c => getDocs(collection(fs, 'eventos', eid, c)).catch(() => ({ docs: [] }))));
   const conHora = d => { const x = d.data(); return { id: d.id, ...x, hora: fecha(x.hora) || new Date(), respHora: fecha(x.respHora) }; };
-  return { regs: r.docs.map(conHora), reps: p.docs.map(conHora), asig: Object.fromEntries(a.docs.map(d => [d.id, d.data()])), movEst: Object.fromEntries(m.docs.map(d => [d.id, d.data()])), estadia: Object.fromEntries(e.docs.map(d => [d.id, d.data()])) };
+  return { regs: r.docs.map(conHora), reps: p.docs.map(conHora), asig: Object.fromEntries(a.docs.map(d => [d.id, d.data()])), movEst: Object.fromEntries(m.docs.map(d => [d.id, d.data()])), estadia: conIngresos(Object.fromEntries(e.docs.map(d => [d.id, d.data()])), ingresosDe(ing.docs)) };
 }
 
 /* ---------- registros ---------- */

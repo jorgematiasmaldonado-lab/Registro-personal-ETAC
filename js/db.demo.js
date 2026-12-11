@@ -1,6 +1,6 @@
 // MODO DEMO · misma interfaz que db.firebase.js, con datos FICTICIOS guardados en este navegador.
 // Sirve para mostrar la app sin configurar Firebase. Ningún dato real del personal va acá.
-import { norm, personaId, soloDigitos, BASES_ETAC, GUARDIAS, isoDia, diaTurno } from './util.js';
+import { norm, personaId, soloDigitos, BASES_ETAC, GUARDIAS, isoDia, diaTurno , conIngresos } from './util.js';
 
 export const demo = true;
 const KEY = 'etac_demo_v6', SES = 'etac_demo_sesion', ANON = 'etac_demo_anon';
@@ -203,14 +203,14 @@ export async function crearEvento(d) {
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
 export async function setWhatsappEvento(id, whatsapp) { S.eventos[id].whatsapp = whatsapp; cambio(); }
-export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; if (S.estadia) delete S.estadia[eid]; if (S.capas) delete S.capas[eid]; cambio(); }
+export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; if (S.estadia) delete S.estadia[eid]; if (S.capas) delete S.capas[eid]; if (S.ingresos) delete S.ingresos[eid]; cambio(); }
 export async function setEstadoEvento(id, estado, resumen) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }, resumen ? { resumen } : {}); cambio(); }
 export async function setResumenEvento(id, resumen) { S.eventos[id].resumen = resumen; cambio(); }
 export async function editarEvento(id, data) { Object.assign(S.eventos[id], data); cambio(); }
 export async function leerEventoCompleto(eid) {
   await demora(50);
   const conH = ([id, x]) => ({ id, ...x, hora: fecha(x.hora), respHora: fecha(x.respHora) });
-  return { regs: Object.entries(S.registros[eid] || {}).map(conH), reps: Object.entries(S.reportes[eid] || {}).map(conH), asig: { ...((S.asignaciones || {})[eid] || {}) }, movEst: { ...((S.movilEstado || {})[eid] || {}) }, estadia: JSON.parse(JSON.stringify((S.estadia || {})[eid] || {})) };
+  return { regs: Object.entries(S.registros[eid] || {}).map(conH), reps: Object.entries(S.reportes[eid] || {}).map(conH), asig: { ...((S.asignaciones || {})[eid] || {}) }, movEst: { ...((S.movilEstado || {})[eid] || {}) }, estadia: conIngresos(JSON.parse(JSON.stringify((S.estadia || {})[eid] || {})), ingresosDemo(eid)) };
 }
 
 /* ---------- registros ---------- */
@@ -297,6 +297,15 @@ export async function setEstadias(eid, lista, por) {
   await demora(); S.estadia = S.estadia || {}; const m = S.estadia[eid] = S.estadia[eid] || {};
   lista.forEach(x => { m[x.pid] = { periodos: x.periodos, por: por || '', hora: new Date().toISOString() }; }); cambio();
 }
+
+/* ---------- operativos por turnos ---------- */
+export async function setTurnos(eid, lista, por) {
+  await demora(); S.estadia = S.estadia || {}; const m = S.estadia[eid] = S.estadia[eid] || {};
+  lista.forEach(x => { m[x.pid] = { turnos: x.turnos, por: por || '', hora: new Date().toISOString() }; }); cambio();
+}
+const ingresosDemo = eid => { const m = {}; Object.values((S.ingresos || {})[eid] || {}).forEach(x => (m[x.pid] = m[x.pid] || []).push(x.hora)); return m; };
+export const watchIngresos = (eid, cb) => sub(() => cb(ingresosDemo(eid)));
+export async function reingresar(eid, pid, por) { await demora(); S.ingresos = S.ingresos || {}; (S.ingresos[eid] = S.ingresos[eid] || {})['i' + uid()] = { pid, hora: Date.now(), porId: por?.id || null, porNombre: por?.nombre || null }; cambio(); return 'ok'; }
 
 /* ---------- capas del mapa ---------- */
 export const watchCapas = (eid, cb) => sub(() => cb(Object.entries((S.capas || {})[eid] || {}).map(([id, c]) => ({ id, ...c, hora: fecha(c.hora) }))));

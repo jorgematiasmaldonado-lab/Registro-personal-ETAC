@@ -302,3 +302,23 @@ export function aplicarMoviles(regs, movEst = {}) {
     return r;
   });
 }
+
+/* ---------- Operativos por turnos: ingreso y salida de cada efectivo ---------- */
+// estadia[pid].turnos = [{desde: ms, hasta: ms|null}] (lo carga la Mesa)
+// estadia[pid].ingresos = [ms] (reingresos que hizo el efectivo con el QR)
+export function turnosDe(reg, estadia) {
+  const e = estadia?.[reg.id] || {};
+  const t = (e.turnos?.length ? e.turnos : [{ desde: +reg.hora || Date.now(), hasta: null }]).map(x => ({ ...x }));
+  for (const h of (e.ingresos || []).slice().sort((a, b) => a - b)) { const u = t[t.length - 1]; if (u.hasta && h > u.hasta) t.push({ desde: h, hasta: null }); }
+  return t;
+}
+export const presente = (reg, estadia) => { const t = turnosDe(reg, estadia); return !t[t.length - 1].hasta; };
+export const horasDe = (reg, estadia, fin) => turnosDe(reg, estadia).reduce((s, x) => s + Math.max(0, (x.hasta || fin) - x.desde) / 3600000, 0);
+export const conSalidas = estadia => Object.values(estadia || {}).some(e => e?.turnos?.some(x => x.hasta) || e?.ingresos?.length);
+// Junta lo que guardó la Mesa con los reingresos de los efectivos
+export function conIngresos(estadia, ingresos) {
+  const out = {}; Object.entries(estadia || {}).forEach(([k, v]) => out[k] = { ...v });
+  Object.entries(ingresos || {}).forEach(([k, v]) => { out[k] = { ...(out[k] || {}), ingresos: v }; });
+  return out;
+}
+export const fmtHoras = h => String(Math.round(h * 10) / 10).replace('.', ',');
