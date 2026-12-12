@@ -18,7 +18,8 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Nuevo campo "A cargo del operativo", con una o varias personas y su historial de cambios.
 - Tarjeta aparte con las autoridades presentes en el operativo.
 - Las autoridades se pueden sumar como participantes desde el panel, con móvil y chofer.
-- Versión de la app etac-v21.
+- Informe: se quitó el ícono del auto en la tabla de móviles, que tapaba el nombre en algunos celulares.
+- Versión de la app etac-v22.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.

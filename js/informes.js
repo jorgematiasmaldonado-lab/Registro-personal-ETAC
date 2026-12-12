@@ -148,7 +148,7 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], bi
   const tBases = Object.entries(R.porBase).sort((a, b) => b[1] - a[1]).map(([b, n]) => `<tr><td>${esc(baseNombre(b))}</td><td style="text-align:right"><b>${n}</b></td><td>${Math.round(n / R.total * 100)}%</td><td>${barra(n, maxB)}</td></tr>`).join('');
   const tGuard = ['A', 'B', 'C'].filter(g => R.porGuardia[g]).map(g => `<tr><td>Guardia ${g}</td><td style="text-align:right"><b>${R.porGuardia[g]}</b></td></tr>`).join('');
   const EST = { operativo: 'Operativo', fuera_servicio: 'Fuera de servicio', en_base: 'Volvió a base' };
-  const tMov = movs.map(d => { const ch = d.regs.find(r => r.chofer); return `<tr><td><b>${esc(d.nombre)}</b>${st.mmap[d.id]?.tipo ? ' · ' + esc(st.mmap[d.id].tipo) : ''}</td><td>${ch ? '🚗 ' + esc(ch.nombre) : '—'}</td><td style="text-align:right">${d.regs.length}</td><td>${EST[movEst[d.id]?.estado || 'operativo']}</td></tr>`; }).join('');
+  const tMov = movs.map(d => { const ch = d.regs.find(r => r.chofer); return `<tr><td style="white-space:nowrap"><b>${esc(d.nombre)}</b>${st.mmap[d.id]?.tipo ? ' · ' + esc(st.mmap[d.id].tipo) : ''}</td><td>${ch ? esc(ch.nombre) : '—'}</td><td style="text-align:right">${d.regs.length}</td><td>${EST[movEst[d.id]?.estado || 'operativo']}</td></tr>`; }).join('');
   const sinMov = dotaciones.find(d => d.id === '-')?.regs.length || 0;
   const tSect = Object.entries(R.sectores).sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true })).map(([s, n]) => `<tr><td>${esc(s)}</td><td style="text-align:right"><b>${n}</b></td></tr>`).join('');
   const sinSect = R.total - Object.values(R.sectores).reduce((a, b) => a + b, 0);
