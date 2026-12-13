@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 10/12/2026
+**Última actualización:** 12/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -55,6 +55,11 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [ ] Decidir cómo proteger mejor los DNI del padrón (ver problemas conocidos).
 - [ ] Cargar los móviles de Punilla y de las otras bases.
 - [x] Actualizar la guía para jefes, el instructivo y el video con lo nuevo.
+
+- [ ] Etapa 2 (en pausa, bocetos aprobados en idea): inventario de equipos por operativo, con entrega desde la Mesa y declaración del efectivo para validar.
+- [ ] Etapa 2: respaldo automático al cerrar el evento (Excel, archivo de respaldo y copia fija en Firebase).
+- [ ] Etapa 2: capas de IDECOR en el mapa (riesgo local de incendio e índice FWI). Falta confirmar la dirección del servicio.
+- [ ] Etapa 2: modo pantalla grande para el puesto de comando.
 
 ## Problemas conocidos
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
