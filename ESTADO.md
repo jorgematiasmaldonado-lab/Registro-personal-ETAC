@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 12/12/2026
+**Última actualización:** 13/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,11 +14,10 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Nuevo informe por período: todo el operativo, desde una hora o sólo presentes ahora.
-- El informe parcial muestra sólo el personal, móviles y novedades de ese período.
-- Las horas del informe parcial son sólo las trabajadas dentro del período.
-- También se puede bajar el Excel del período.
-- Versión de la app etac-v23.
+- Se sumó el registro anónimo de uso para el Panel JMM: visitas, errores, dispositivo y horario.
+- No guarda datos personales: solo un código al azar por dispositivo.
+- Si no hay internet, la visita no se registra y la app funciona igual.
+- Versión de la app subida para que los celulares tomen el cambio.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
