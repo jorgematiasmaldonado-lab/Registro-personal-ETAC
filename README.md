@@ -58,6 +58,9 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Informe por período (operativos de varios días)
+Al generar el **Informe ejecutivo** se elige el período: **Todo el operativo**, **Desde una hora** (desde/hasta, con atajos "Esta noche 23:00", "Últimas 6 h" y "Hoy desde 00:00") o **Sólo presentes ahora**. El informe sale como **INFORME PARCIAL** e incluye sólo el personal que estuvo en ese período (según sus turnos), sus horas dentro del período, sus móviles y los reportes, el mapa y la bitácora de ese lapso. También se puede descargar el **Excel del período**.
+
 ## Autoridades en el operativo
 - **A cargo del operativo:** debajo del título del evento hay una línea "A cargo" con **cambiar**. Se eligen una o varias autoridades de la lista o se escriben a mano (cargo y nombre). Cada cambio queda en la bitácora y el informe muestra quién quedó a cargo y los cambios con horario.
 - **Autoridades presentes:** el panel tiene una tarjeta aparte con los Directores, Sub Directores, Jefes y Sub Jefes de Base registrados en el evento, y si siguen presentes.

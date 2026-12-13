@@ -80,11 +80,44 @@ function imprimir(html) {
    ========================================================= */
 const DESTINOS = ['Sr. Director de ETAC', 'Sr. Sub Director de ETAC', 'Jefe de Cuartel de Bomberos Voluntarios', 'Jefe de Base', 'A quien corresponda'];
 
+// Informe por período: recorta personal (por sus turnos), horas, móviles, reportes, mapa y bitácora
+function recortarPeriodo(ev, datos, d, h, soloPresentes) {
+  const fin = ev.cierre ? +ev.cierre : Date.now();
+  const enCurso = h >= fin, H = Math.min(h, fin);
+  const est = {}, regs = [];
+  for (const r of datos.regs) {
+    let t = turnosDe(r, datos.est);
+    if (soloPresentes) { const u = t[t.length - 1]; if (u.hasta || ev.estado !== 'abierto') continue; t = [u]; }
+    const c = t.map(x => ({ desde: Math.max(x.desde, d), hasta: x.hasta ? Math.min(x.hasta, H) : (enCurso ? null : H) }))
+      .filter(x => x.desde <= H && (x.hasta ?? fin) > x.desde);
+    if (!c.length) continue;
+    regs.push(r); est[r.id] = { ...(datos.est[r.id] || {}), turnos: c, ingresos: [] };
+  }
+  const ids = new Set(regs.map(r => r.id)), en = ms => ms >= d && ms <= H;
+  return {
+    ev: { ...ev, inicio: new Date(d), cierre: enCurso ? ev.cierre : new Date(H), citacion: null, parcial: { desde: d, hasta: enCurso ? null : H, presentes: !!soloPresentes } },
+    datos: {
+      ...datos, regs, est,
+      reps: datos.reps.filter(r => en(+r.hora)),
+      capas: (datos.capas || []).filter(x => en(x.desde || +x.hora)),
+      bitacora: (datos.bitacora || []).filter(b => en(+b.hora)),
+      dotaciones: datos.dotaciones.map(x => ({ ...x, regs: x.regs.filter(r => ids.has(r.id)) })).filter(x => x.regs.length),
+    },
+  };
+}
+
 export function modalInforme(c, ev, datos) {
   const prev = JSON.parse(localStorage.getItem('etac_informe_dest') || '{}');
   let dest = prev.dest || DESTINOS[0], fondo = prev.fondo || 'calles';
   const hayMapa = (datos.capas || []).length > 0 || datos.reps.some(r => r.geo && isFinite(r.geo.lat));
+  const conPeriodo = ev.categoria !== 'capacitacion' && ev.categoria !== 'despliegue';
+  let per = 'todo';
+  const loc = ms => { const x = new Date(ms); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
   const m = modal(`<h2>Informe ejecutivo</h2><div class="small muted mt8">Documento formal del operativo, listo para imprimir o guardar en PDF.</div>
+    ${conPeriodo ? `<div class="label mt20">Período del informe</div><div class="chips mt8" id="iper">${[['todo', 'Todo el operativo'], ['desde', 'Desde una hora'], ['pres', 'Sólo presentes ahora']].map(([k, t]) => `<button class="chip ${k === 'todo' ? 'on' : ''}" data-per="${k}" ${k === 'pres' && ev.estado !== 'abierto' ? 'disabled style="opacity:.4"' : ''}>${t}</button>`).join('')}</div>
+    <div id="iperdesde" class="hide"><div class="row mt12" style="gap:10px;align-items:flex-end"><label class="grow"><span class="label">Desde</span><input class="input mt8" id="ides" type="datetime-local"></label><label class="grow"><span class="label">Hasta <span class="muted2">(vacío = ahora)</span></span><input class="input mt8" id="ihas" type="datetime-local"></label></div>
+      <div class="chips mt8">${[['noche', 'Esta noche 23:00'], ['6h', 'Últimas 6 h'], ['hoy', 'Hoy desde 00:00']].map(([k, t]) => `<button class="chip" data-atajo="${k}" style="padding:4px 10px">${t}</button>`).join('')}</div></div>
+    <div id="iprev" class="card pad mt12 small hide" style="border-color:#1e40af;background:#0f172a"></div>` : ''}
     <div class="label mt20">Dirigido a</div><div class="chips mt8" id="idest">${DESTINOS.map(d => `<button class="chip ${dest === d ? 'on' : ''}" data-d="${esc(d)}">${esc(d)}</button>`).join('')}</div>
     <label class="field"><span class="label">Nombre y cargo del destinatario <span class="muted2">(opcional)</span></span><input class="input" id="inom" maxlength="120" placeholder="Ej: Cmdte. Juan Pérez — BBVV Bialet Massé" value="${esc(prev.nom || '')}"></label>
     <label class="field"><span class="label">Observaciones / conclusiones <span class="muted2">(opcional)</span></span><textarea class="input" id="iobs" rows="4" maxlength="1500" placeholder="Ej: Se controló el foco principal a las 18:40. Se recomienda reforzar la guardia de cenizas."></textarea></label>
@@ -93,7 +126,27 @@ export function modalInforme(c, ev, datos) {
     ${hayMapa ? `<label class="row mt8 small" style="gap:8px"><input type="checkbox" id="imap" ${prev.mapa ? 'checked' : ''}> Incluir mapa de recorridos y puntos (uno por recorrido)</label>
     <div id="ifondo" class="row mt8 small ${prev.mapa ? '' : 'hide'}" style="gap:8px;padding-left:28px"><span class="muted">Fondo:</span>${[['calles', 'Calles'], ['satelite', 'Satélite']].map(([k, t]) => `<button class="chip ${fondo === k ? 'on' : ''}" data-fondo="${k}" style="padding:6px 12px;font-size:13px">${t}</button>`).join('')}</div>` : ''}
     <button class="btn red big block mt20" id="igen">Generar informe</button>`);
+  // Período: arma el recorte según la opción elegida
+  const periodo = () => {
+    if (!conPeriodo || per === 'todo') return null;
+    if (per === 'pres') { const pres = datos.regs.map(r => turnosDe(r, datos.est).at(-1)).filter(u => !u.hasta); return pres.length ? recortarPeriodo(ev, datos, Math.min(...pres.map(u => u.desde)), Infinity, true) : { vacio: true }; }
+    const d = new Date($('#ides', m.el).value).getTime(), hv = $('#ihas', m.el).value, h = hv ? new Date(hv).getTime() : Infinity;
+    if (!isFinite(d)) return { error: 'Indicá desde qué fecha y hora.' };
+    if (h <= d) return { error: 'El “hasta” tiene que ser después del “desde”.' };
+    return recortarPeriodo(ev, datos, d, h, false);
+  };
+  const prev2 = () => {
+    const box = $('#iprev', m.el); if (!box) return;
+    if (per === 'todo') { box.classList.add('hide'); return; }
+    const p = periodo(); box.classList.remove('hide');
+    box.innerHTML = p?.error ? `<span style="color:#f87171">${p.error}</span>` : p?.vacio ? 'No hay nadie presente ahora.' : `En ese período: <b>${p.datos.regs.length} efectivos</b> · <b>${p.datos.dotaciones.filter(x => x.id !== '-').length} móviles</b> · ${p.datos.reps.length} reportes · ${p.datos.reps.filter(r => r.tipo === 'urgente').length} urgencias
+      <div class="mt8"><button class="btn ghost sm" data-xls>Descargar Excel del período</button></div>`;
+  };
+  m.el.addEventListener('input', e => { if (e.target.closest('#ides,#ihas')) prev2(); });
   m.el.onclick = e => {
+    const pb = e.target.closest('[data-per]'); if (pb && !pb.disabled) { per = pb.dataset.per; $$('[data-per]', m.el).forEach(x => x.classList.toggle('on', x === pb)); $('#iperdesde', m.el).classList.toggle('hide', per !== 'desde'); if (per === 'desde' && !$('#ides', m.el).value) { const x = new Date(); if (x.getHours() < 23) x.setDate(x.getDate() - 1); x.setHours(23, 0, 0, 0); $('#ides', m.el).value = loc(Math.max(x.getTime(), +ev.inicio)); } prev2(); }
+    const at = e.target.closest('[data-atajo]'); if (at) { const x = new Date(); if (at.dataset.atajo === 'noche') { if (x.getHours() < 23) x.setDate(x.getDate() - 1); x.setHours(23, 0, 0, 0); } else if (at.dataset.atajo === '6h') x.setTime(Date.now() - 6 * 3600000); else x.setHours(0, 0, 0, 0); $('#ides', m.el).value = loc(Math.max(x.getTime(), +ev.inicio)); $('#ihas', m.el).value = ''; prev2(); }
+    if (e.target.closest('[data-xls]')) { const p = periodo(); if (p && !p.error && !p.vacio && datos.excel) datos.excel(p.ev, p.datos); }
     const d = e.target.closest('[data-d]'); if (d) { dest = d.dataset.d; $$('#idest .chip', m.el).forEach(x => x.classList.toggle('on', x === d)); }
     const f = e.target.closest('[data-fondo]'); if (f) { fondo = f.dataset.fondo; $$('[data-fondo]', m.el).forEach(x => x.classList.toggle('on', x === f)); }
   };
@@ -103,7 +156,10 @@ export function modalInforme(c, ev, datos) {
     const mapa = !!$('#imap', m.el)?.checked;
     localStorage.setItem('etac_informe_dest', JSON.stringify({ dest, nom, mapa, fondo }));
     const op = { dest, nom, obs: $('#iobs', m.el).value.trim(), anexo: $('#ianx', m.el).checked, bitacora: $('#ibit', m.el).checked, mapa, fondo };
-    m.close(); imprimir(htmlInforme(c, ev, datos, op));
+    const p = periodo();
+    if (p?.error) { toast(p.error, 'err'); return; }
+    if (p?.vacio) { toast('No hay nadie presente ahora.', 'err'); return; }
+    m.close(); imprimir(p ? htmlInforme(c, p.ev, p.datos, op) : htmlInforme(c, ev, datos, op));
   };
 }
 
@@ -139,7 +195,7 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], bi
 
   const kpis = des ? [[R.total, 'Efectivos'], [nb, 'Bases'], [Object.keys(R.relevos || {}).length, 'Relevos'], [R.duracionDias + ' días', 'Duración'],
     [regs.filter(r => abierto && enDespliegue(r, est)).length, abierto ? 'Siguen en el lugar' : 'Regresaron todos'], [movs.length, 'Móviles'], [nrep, 'Reportes'], [R.pacientes, 'Pacientes']]
-    : [[R.total, 'Efectivos'], [nb, 'Bases'], [movs.length, 'Móviles'], [durTxt(R.duracionHoras), 'Duración'],
+    : [[R.total, 'Efectivos'], [nb, 'Bases'], [movs.length, 'Móviles'], [durTxt(R.duracionHoras), ev.parcial ? 'Período' : 'Duración'],
     [nrep, 'Reportes'], [R.pacientes, 'Pacientes'], [urg.length, 'Urgencias']];
   // Despliegue: relevos y días por base
   const tRel = des ? Object.keys(R.relevos || {}).map(Number).sort((a, b) => a - b).map(n => { const rs = regs.filter(r => relevoDe(r, ev) === n); const desde = n === 1 ? ev.salida : (ev.recambios || []).find(x => x.n === n)?.dia; return `<tr><td><b>Relevo ${n}</b></td><td>${fmtDia(desde)}</td><td style="text-align:right">${rs.length}</td><td>${new Set(rs.map(r => r.baseId)).size}</td><td style="text-align:right">${rs.filter(r => !abierto || !enDespliegue(r, est)).length}</td></tr>`; }).join('') : '';
@@ -160,11 +216,12 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], bi
   const de = `${esc(st.user.nombre || st.user.email)} — ${esc(rolNombre(st.user.rol))}${st.user.baseId ? ' · Base ' + esc(baseNombre(st.user.baseId)) : ''}`;
   return `<div class="inf">
     ${des ? banda('Equipo Técnico de Acción ante Catástrofes · Informe ejecutivo de despliegue', `${esc(ev.tipo)} · ${esc(ev.nombre)}`, `En representación de ETAC · A cargo: ${esc(ev.responsable?.nombre || '—')} · Salida ${fmtDia(ev.salida)}${ev.cierre ? ' → regreso ' + fecha(ev.cierre) : ' · en curso'} · Código ${esc(ev.id)}`)
-    : banda('Equipo Técnico de Acción ante Catástrofes · Informe ejecutivo', `${esc(ev.tipo)} · ${esc(ev.nombre)}`, `Base que convoca: ${esc(ev.baseNombre)} · ${fechaHora(ev.inicio)}${ev.cierre ? ' → ' + fechaHora(ev.cierre) : ' · en curso'} · Código ${esc(ev.id)}`)}
+    : banda(`Equipo Técnico de Acción ante Catástrofes · Informe ejecutivo${ev.parcial ? ' · INFORME PARCIAL' : ''}`, `${esc(ev.tipo)} · ${esc(ev.nombre)}`, `Base que convoca: ${esc(ev.baseNombre)} · ${fechaHora(ev.inicio)}${ev.cierre ? ' → ' + fechaHora(ev.cierre) : ' · en curso'} · Código ${esc(ev.id)}`)}
     <div class="meta"><div><b>Para:</b> ${esc(op.dest)}${op.nom ? '<br>' + esc(op.nom) : ''}</div><div><b>De:</b> ${de}</div>
       <div><b>Fecha del informe:</b> ${fechaLarga(new Date())}, ${hora(new Date())} h</div><div><b>Estado:</b> ${abierto ? 'En curso (informe parcial)' : 'Cerrado'}</div>
       ${!des && ev.categoria !== 'capacitacion' && (ev.aCargo || []).length ? `<div style="grid-column:1/-1"><b>A cargo del operativo:</b> ${ev.aCargo.map(x => esc([x.cargo, x.nombre].filter(Boolean).join(' · '))).join(' / ')}${(ev.aCargoHist || []).length > 1 ? `<div style="font-size:10.5px;color:#555;margin-top:2px">Cambios: ${ev.aCargoHist.map(h => `${fecha(new Date(h.hora)).slice(0, 5)} ${hora(new Date(h.hora))} ${esc(h.texto)}`).join(' → ')}</div>` : ''}</div>` : ''}
       ${des ? `<div><b>Responsable a cargo:</b> ${esc(ev.responsable?.nombre || '—')}${ev.responsable?.cargo ? ' (' + esc(ev.responsable.cargo) + ')' : ''}</div><div><b>Convoca:</b> ${esc(ev.convoca || '—')}</div>` : ''}</div>
+    ${ev.parcial ? `<div class="avoid" style="background:#eff6ff;border-left:4px solid #1d4ed8;padding:8px 12px;margin-top:10px;font-size:12px"><b>Informe parcial · Período:</b> ${fechaHora(new Date(ev.parcial.desde))} → ${ev.parcial.hasta ? fechaHora(new Date(ev.parcial.hasta)) : fechaHora(new Date()) + ' (en curso)'}${ev.parcial.presentes ? ' · sólo personal presente al generar el informe' : ''}<br><span style="color:#555">${abierto ? 'El operativo continúa abierto. ' : ''}Este informe incluye sólo el personal, los móviles y las novedades de ese período. Las horas son las trabajadas dentro del período.</span></div>` : ''}
     <h3>Resumen</h3>${parr.map(p => `<p>${p}</p>`).join('')}
     <div class="kpis">${kpis.map(([v, l]) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
     <div class="cols avoid">

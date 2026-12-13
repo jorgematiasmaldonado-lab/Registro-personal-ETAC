@@ -1030,7 +1030,8 @@ function vistaPanel(root, eid) {
     if (a === 'partediario') informes.modalParteDiario(ctx(), ev, { regs, reps, est, bitacora: extra.bitacora });
     if (a === 'excel') exportarEvento(ev, regs, reps, asig, extra);
     if (a === 'print') imprimirEvento(ev, regs, reps, asig);
-    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, est, capas, bitacora: extra.bitacora, dotaciones: dotaciones() });
+    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, est, capas, bitacora: extra.bitacora, dotaciones: dotaciones(),
+      excel: (evP, d) => exportarEvento({ ...evP, nombre: `${ev.nombre} (parcial ${fecha(evP.inicio).slice(0, 5)} ${hora(evP.inicio)})` }, d.regs, d.reps, asig, { movEst, est: d.est, capas: d.capas, bitacora: d.bitacora }) });
     if (a === 'asistencia') informes.imprimirAsistencia(ctx(), ev, regs);
     if (a === 'constancias') informes.modalConstancias(ctx(), ev, regs);
     if (a === 'editcap') modalEditarCapacitacion(ev);
@@ -1405,7 +1406,7 @@ function filasReportes(reps) {
 async function exportarEvento(ev, regs, reps = [], asig = {}, extra = {}) {
   const des = ev.categoria === 'despliegue';
   const datos = filasEvento(regs, asig);
-  const nombreArch = `ETAC_${ev.tipo}_${ev.id}_${fecha(ev.inicio).replace(/\//g, '-')}`.replace(/\s+/g, '_');
+  const nombreArch = `ETAC_${ev.tipo}_${ev.id}${ev.parcial ? '_parcial_desde_' + hora(ev.inicio).replace(':', 'h') : ''}_${fecha(ev.inicio).replace(/\//g, '-')}`.replace(/\s+/g, '_');
   try {
     await cargarScript(LIB_XLSX);
     const X = window.XLSX;
