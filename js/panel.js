@@ -325,6 +325,8 @@ function vistaPanel(root, eid) {
   let regsRaw = [];
   let ev = undefined, regs = [], reps = [], asig = {}, movEst = {}, bita = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', fm = '', tab = 'personal', frep = 'abiertos';
   let capas = [], capasOcultas = new Set(), capasAbierta = true;
+  const claveIdec = `etac_idecor_${eid}`;
+  let idec = null;   // capas de IDECOR activas en este evento (se recuerda en el dispositivo)
   let equipo = [], cat = {};   // equipamiento del operativo y stock por base
   let fbit = 'todo', bitaAbierta = localStorage.getItem('etac_bita_abierta') === '1';
   let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá / presentes, reg = regresaron / con salida)
@@ -924,6 +926,15 @@ function vistaPanel(root, eid) {
     const box = $('#mcapas'); if (!box) return;
     if (mapa?.capas) mapa.capas(capas, capasOcultas);
     const puede = puedeEv(ev);
+    if (!idec) { try { idec = JSON.parse(localStorage.getItem(claveIdec)); } catch {} idec = idec || { on: /incend|fuego|iiff/i.test(`${ev.tipo} ${ev.nombre}`) ? ['riesgo'] : [], op: 0.6 }; }
+    mapa?.idecor?.(idec);
+    const esInc = /incend|fuego|iiff/i.test(`${ev.tipo} ${ev.nombre}`);
+    const bloqueIdec = `<div class="mt12" style="border-top:1px solid var(--b);padding-top:10px">
+      <div class="row wrap" style="gap:8px"><b class="small">Capas oficiales IDECOR</b>${esInc ? '<span class="chip" style="padding:2px 9px;font-size:11px;color:#fdba74;border-color:#9a3412;cursor:default">Recomendadas en incendios</span>' : ''}<a class="xs right" href="https://www.idecor.gob.ar/nuevo-mapas-diarios-de-indices-de-riesgo-de-incendio/" target="_blank" rel="noopener" style="color:#93c5fd">Índice FWI del día ↗</a></div>
+      <div class="row wrap mt8" style="gap:6px">${IDECOR_CAPAS.map(c => `<button class="chip ${idec.on.includes(c.k) ? 'on' : ''}" data-idec="${c.k}" title="${esc(c.d)}" style="padding:6px 12px;font-size:13px">${esc(c.t)}</button>`).join('')}</div>
+      ${idec.on.length ? `<div class="row mt8 xs muted" style="gap:8px">Transparencia <input type="range" min="15" max="100" value="${Math.round(idec.op * 100)}" data-idecop style="width:150px"></div>
+        <div class="row wrap mt8" style="gap:14px;align-items:flex-start">${IDECOR_CAPAS.filter(c => idec.on.includes(c.k)).map(c => `<div class="xs"><div class="muted">${esc(c.t)}</div><img src="${leyendaIdecor(c.n)}" alt="" onerror="this.replaceWith(document.createTextNode('(sin leyenda)'))" style="max-height:110px;margin-top:4px"></div>`).join('')}</div>` : ''}
+      <div class="xs muted mt8">Fuente: IDECOR · Gobierno de Córdoba. Necesita internet; fuera de las zonas relevadas no muestra nada.</div></div>`;
     box.innerHTML = `<div class="row wrap" style="gap:10px"><b class="small">Capas del mapa</b><span class="xs muted">${capas.length ? `${capas.length} · ${String(Math.round(capas.reduce((s, c) => s + (c.km || 0), 0) * 100) / 100).replace('.', ',')} km recorridos` : 'Recorridos KML/GPX, zonas y ubicaciones de WhatsApp'}</span>
         ${capas.length ? `<button class="xs muted" data-capt style="text-decoration:underline">${capasAbierta ? 'ocultar lista' : 'ver lista'}</button>` : ''}
         ${puede ? `<button class="btn ghost sm right" data-capadd>${ic.plus(15)} Agregar al mapa</button>` : ''}</div>
@@ -931,7 +942,8 @@ function vistaPanel(root, eid) {
           <input type="checkbox" data-capv="${cp.id}" ${off ? '' : 'checked'} title="Mostrar u ocultar" style="width:18px;height:18px">
           <span style="width:12px;height:12px;border-radius:3px;background:${cp.color || tp.c};flex:none"></span>
           <button class="grow small" data-capz="${cp.id}" style="text-align:left;min-width:0"><b>${esc(cp.nombre)}</b> <span class="xs muted">${esc(cp.tipoTxt || tp.t)}${cp.km ? ' · ' + String(cp.km).replace('.', ',') + ' km' : ''}${cp.efectivo ? ' · ' + esc(cp.efectivo.nombre) : cp.enviadoPor ? ' · ' + esc(cp.enviadoPor) : ''}${cp.desde ? ' · ' + hora(new Date(cp.desde)) : ''}</span></button>
-          ${puede ? `<button class="iconbtn" data-capdel="${cp.id}" title="Borrar" style="width:30px;height:30px">${ic.trash(14)}</button>` : ''}</div>`; }).join('')}</div>` : ''}`;
+          ${puede ? `<button class="iconbtn" data-capdel="${cp.id}" title="Borrar" style="width:30px;height:30px">${ic.trash(14)}</button>` : ''}</div>`; }).join('')}</div>` : ''}${bloqueIdec}`;
+    const rg = $('[data-idecop]', box); if (rg) rg.oninput = () => { idec.op = rg.value / 100; mapa?.idecor?.(idec); try { localStorage.setItem(claveIdec, JSON.stringify(idec)); } catch {} };
   }
 
   /* ---------- La Mesa agrega un móvil y le pone dotación y chofer ---------- */
@@ -1131,6 +1143,7 @@ function vistaPanel(root, eid) {
     const fr = e.target.closest('[data-fr]'); if (fr) { frep = fr.dataset.fr; reportes(); return; }
     if (e.target.closest('[data-sinpad]')) { modalSinPadron(); return; }
     if (e.target.closest('[data-capadd]')) { modalAgregarCapa({ st, db, eid, regs, capas, por, log, baseNombre }); return; }
+    const idb = e.target.closest('[data-idec]'); if (idb) { const k = idb.dataset.idec; idec.on = idec.on.includes(k) ? idec.on.filter(x => x !== k) : [...idec.on, k]; try { localStorage.setItem(claveIdec, JSON.stringify(idec)); } catch {} pintarCapas(); return; }
     if (e.target.closest('[data-capt]')) { capasAbierta = !capasAbierta; pintarCapas(); return; }
     const cv = e.target.closest('[data-capv]'); if (cv) { cv.checked ? capasOcultas.delete(cv.dataset.capv) : capasOcultas.add(cv.dataset.capv); pintarCapas(); return; }
     const cz = e.target.closest('[data-capz]'); if (cz) { const cp = capas.find(x => x.id === cz.dataset.capz); if (cp && mapa?.enfocarCapa) { capasOcultas.delete(cp.id); pintarCapas(); mapa.enfocarCapa(cp); } return; }
@@ -1406,6 +1419,16 @@ async function elegirPunto(actual, regs, alElegir) {
 let vistaRepsCache = [];
 
 /* ---------- MAPA (Leaflet + OpenStreetMap, sin cuentas ni claves) ---------- */
+// Capas oficiales de IDECOR (Gobierno de Córdoba) por WMS
+const IDECOR_WMS = 'https://idecor-ws.mapascordoba.gob.ar/geoserver/ows';
+const IDECOR_CAPAS = [
+  { k: 'riesgo', n: 'idecor:riesgo_total', t: 'Riesgo local de incendio', d: 'Riesgo alto, medio y bajo en las localidades relevadas' },
+  { k: 'zonas', n: 'idecor:zonas_riesgo_cuarteles', t: 'Zonificación de riesgo de incendio', d: 'Por zona de cuartel de bomberos, en toda la provincia' },
+  { k: 'amenaza', n: 'idecor:riesgo_amenaza_total', t: 'Amenaza de incendio', d: 'Componente de amenaza del mapa de riesgo local' },
+  { k: 'quemado', n: 'idecor:area_quemada_2026', t: 'Áreas quemadas 2026', d: 'Superficie afectada por incendios en 2026' },
+];
+const leyendaIdecor = n => `${IDECOR_WMS}?service=WMS&version=1.1.1&request=GetLegendGraphic&format=image/png&width=16&height=16&layer=${encodeURIComponent(n)}&LEGEND_OPTIONS=fontColor:0xE5E7EB;fontAntiAliasing:true;bgColor:0x141417;fontSize:11`;
+
 async function crearMapa(el, leyenda, vacio, accion) {
   if (!document.querySelector('link[data-leaflet]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/leaflet.css'; l.dataset.leaflet = '1'; document.head.appendChild(l); }
   const L = await import('./vendor/leaflet.esm.js');
@@ -1472,7 +1495,16 @@ async function crearMapa(el, leyenda, vacio, accion) {
     if (Object.keys(g).length) vacio.classList.add('hide');
   }
   setTimeout(() => m.invalidateSize(), 50);
-  return { L, m, pintar, enfocar, puntos, capas, enfocarCapa };
+  // IDECOR: prende o apaga capas WMS y ajusta la transparencia
+  const wms = {};
+  function idecor(cfg) {
+    IDECOR_CAPAS.forEach(c => {
+      const on = cfg.on.includes(c.k);
+      if (on && !wms[c.k]) wms[c.k] = L.tileLayer.wms(IDECOR_WMS, { layers: c.n, format: 'image/png', transparent: true, version: '1.1.1', opacity: cfg.op, maxZoom: 19, attribution: 'IDECOR · Gobierno de Córdoba', zIndex: 5 });
+      if (wms[c.k]) { wms[c.k].setOpacity(cfg.op); on ? (!m.hasLayer(wms[c.k]) && wms[c.k].addTo(m)) : (m.hasLayer(wms[c.k]) && m.removeLayer(wms[c.k])); }
+    });
+  }
+  return { L, m, pintar, enfocar, puntos, capas, enfocarCapa, idecor };
 }
 
 /* ---------- QR ---------- */
