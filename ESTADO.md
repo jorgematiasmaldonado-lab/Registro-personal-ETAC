@@ -14,12 +14,10 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Nueva pestaña Equipamiento: stock por base, entrega, declaración del efectivo y devolución.
-- La app avisa los equipos sin devolver al dar salida y al cerrar.
-- Respaldo automático al cerrar: archivo, Excel y copia fija en Firebase.
-- Capas oficiales de IDECOR en el mapa: riesgo de incendio, zonificación, amenaza y áreas quemadas.
-- Modo pantalla grande para el televisor del puesto de comando.
-- Versión de la app etac-v24.
+- Jefes y Sub Jefes de Base pueden abrir eventos en otra base, en apoyo.
+- El evento queda a nombre de la base local y lo manejan los dos hasta el cierre.
+- Queda registrado en la bitácora, en la tarjeta del evento y en el informe.
+- Versión de la app etac-v25.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -62,11 +60,11 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Etapa 2: capas de IDECOR en el mapa.
 - [ ] Ver con IDECOR si publica el índice FWI diario como servicio de mapas (hoy sólo enlace).
 - [x] Etapa 2: modo pantalla grande.
-- [ ] Publicar las reglas de la etapa 2 (equipamiento y respaldos).
+- [ ] Publicar las reglas nuevas (etapa 2 y eventos en apoyo).
 - [ ] Probar las capas de IDECOR y la pantalla grande con internet real.
 
 ## Problemas conocidos
-- Hasta publicar las reglas de la etapa 2, el equipamiento y la copia del respaldo dan error de permisos.
+- Hasta publicar las reglas nuevas, el equipamiento, la copia del respaldo y abrir eventos en apoyo dan error de permisos.
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
 - Hasta publicar las reglas nuevas, el registro con móvil da error en Firebase.
 - Hasta publicar las reglas nuevas, agregar capas al mapa da error de permisos.

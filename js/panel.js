@@ -29,7 +29,9 @@ const esDirector = () => ROLES_GLOBALES.includes(st.user?.rol);
 const esAdmin = () => st.user?.rol === 'admin';
 const puedeBase = baseId => esDirector() || (st.user && st.user.baseId === baseId);
 // Un evento lo maneja su base, la Dirección o (en despliegues) el usuario designado como responsable
-const puedeEv = ev => !!ev && (puedeBase(ev.baseId) || (!!ev.responsableUid && ev.responsableUid === st.user?.uid));
+// También el Jefe/Sub Jefe de otra base que abrió el evento en apoyo
+const puedeEv = ev => !!ev && (puedeBase(ev.baseId) || (!!ev.responsableUid && ev.responsableUid === st.user?.uid) || (!!ev.apoyoUid && ev.apoyoUid === st.user?.uid));
+const esJefeBase = () => ['jefe_base', 'subjefe_base'].includes(st.user?.rol);
 const baseNombre = id => id === BASE_ETAC.id ? BASE_ETAC.nombre : id === BASE_EXT.id ? BASE_EXT.nombre : st.bases.find(b => b.id === id)?.nombre || '—';
 const col = id => id === BASE_EXT.id ? '#d97706' : colorBase(st.bases, id);
 // Base o institución de un registro, para mostrar
@@ -188,7 +190,7 @@ function vistaEventos(root) {
       return `<a class="card evcard ${ab ? 'abierto' : ''}" href="#/evento/${e.id}" style="${cap ? 'border-color:#1e3a8a;background:linear-gradient(150deg,#0f1d3d,#141417 60%)' : des ? 'border-color:#854d0e;background:linear-gradient(150deg,#2a1d06,#141417 60%)' : ''}">
         <div class="row xs bb" style="letter-spacing:.08em;color:${cap ? '#93c5fd' : des ? '#fcd34d' : ab ? '#ff8a82' : 'var(--m)'}">${cap ? ic.users(15) : ic.fire(15)} ${des ? 'DESPLIEGUE · ' : ''}${esc(e.tipo.toUpperCase())}<span class="right live ${ab ? '' : 'off'}"><i></i>${ab ? 'EN CURSO' : 'CERRADO'}</span></div>
         <div class="bb" style="font-size:19px;margin-top:8px">${esc(e.nombre)}</div>
-        <div class="small muted mt8">${cap ? `Instructor: ${esc(e.instructor || '—')} · ${e.horas ? e.horas + ' h · ' : ''}` : ''}${des ? `A cargo: ${esc(e.responsable?.nombre || '—')} · Salida ${fmtDia(e.salida)}${ab ? ` · día ${diasEntre(e.salida, isoDia(new Date()))}` : e.cierre ? ' → ' + fecha(e.cierre) : ''}${e.relevo > 1 ? ` · relevo ${e.relevo}` : ''}` : `Base ${esc(e.baseNombre)} · ${fechaHora(e.inicio)}${e.cierre ? ' → ' + hora(e.cierre) : ''}${e.citacion && ab ? ` · <b style="color:#93c5fd">citados ${hora(e.citacion)}</b>` : ''}`}</div>
+        <div class="small muted mt8">${cap ? `Instructor: ${esc(e.instructor || '—')} · ${e.horas ? e.horas + ' h · ' : ''}` : ''}${des ? `A cargo: ${esc(e.responsable?.nombre || '—')} · Salida ${fmtDia(e.salida)}${ab ? ` · día ${diasEntre(e.salida, isoDia(new Date()))}` : e.cierre ? ' → ' + fecha(e.cierre) : ''}${e.relevo > 1 ? ` · relevo ${e.relevo}` : ''}` : `Base ${esc(e.baseNombre)}${e.apoyoUid ? ` <span class="chip" style="padding:1px 8px;font-size:11px;color:#fde68a;border-color:#a16207;cursor:default">Apoyo: Base ${esc(e.apoyoBaseNombre || '')}</span>` : ''} · ${fechaHora(e.inicio)}${e.cierre ? ' → ' + hora(e.cierre) : ''}${e.citacion && ab ? ` · <b style="color:#93c5fd">citados ${hora(e.citacion)}</b>` : ''}`}</div>
         ${ab ? `<div class="row mt12"><span class="bb" style="font-size:34px;letter-spacing:-.03em">${cuentas[e.id] ?? '…'}</span><span class="muted small">${cap ? 'asistentes' : 'efectivos'}<br>registrados</span></div>` : e.resumen ? `<div class="small muted mt8">${e.resumen.total} ${cap ? 'asistentes' : 'efectivos'}${des ? ` · ${e.resumen.duracionDias || 0} días` : ''}</div>` : ''}
       </a>`;
     }).join('') : `<div class="card pad muted">${filtro === 'abiertos' ? 'No hay eventos abiertos. Tocá “Abrir evento” para crear uno.' : 'No hay eventos.'}</div>`;
@@ -229,7 +231,8 @@ function modalNuevoEvento() {
         <label class="field grow"><span class="label">Lugar</span><input class="input" id="clug" placeholder="Ej: Base Punilla" maxlength="80"></label>
         <label class="field" style="width:130px"><span class="label">Duración (h)</span><input class="input" id="choras" type="number" min="0.5" max="200" step="0.5" value="2"></label></div>
     </div>
-    <label class="field" id="fbase"><span class="label">Base que convoca</span><select class="input" id="nbase" ${esDirector() ? '' : 'disabled'}>${esDirector() && !st.user.baseId ? '<option value="">Elegí una base…</option>' : ''}${opBases}</select></label>
+    <label class="field" id="fbase"><span class="label">Base que convoca</span><select class="input" id="nbase" ${esDirector() || esJefeBase() ? '' : 'disabled'}>${esDirector() && !st.user.baseId ? '<option value="">Elegí una base…</option>' : ''}${opBases}</select></label>
+    <div id="napoyo" class="card pad small mt8 hide" style="border-color:#a16207;background:#1c1606;color:#fde68a"></div>
     <label class="field"><span class="label">Citados para <span class="muted2">(opcional)</span></span><input class="input" id="ncit" type="datetime-local"></label>
     <div class="xs muted" style="margin-top:6px">Si abrís el evento antes (por ejemplo, la noche anterior), la duración se cuenta desde la citación. El QR sirve igual desde ahora.</div>
     <div id="nerr" class="small mt12" style="color:#f87171"></div>
@@ -247,6 +250,9 @@ function modalNuevoEvento() {
     $('#ncrear', m.el).innerHTML = `${ic.qr()} ${categoria === 'despliegue' ? 'Abrir despliegue y generar QR' : 'Abrir evento y generar QR'}`;
   };
   pintaCats();
+  // Jefe/Sub Jefe de Base: puede abrir el evento en otra base, en apoyo
+  const nb = $('#nbase', m.el), avisoApoyo = () => { const otra = esJefeBase() && nb.value && nb.value !== st.user.baseId; $('#napoyo', m.el).classList.toggle('hide', !otra); if (otra) $('#napoyo', m.el).innerHTML = `Lo abrís <b>en apoyo a Base ${esc(baseNombre(nb.value))}</b>. Vos y los jefes de esa base lo van a poder manejar hasta el cierre.`; };
+  if (nb) nb.onchange = avisoApoyo;
   $('#cats', m.el).onclick = e => { const b = e.target.closest('[data-cat]'); if (b) { categoria = b.dataset.cat; pintaCats(); } };
   $('#tipos', m.el).onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tipo = b.dataset.t; pintaTipos(); } };
   setTimeout(() => $('#nnom', m.el).focus(), 50);
@@ -259,7 +265,8 @@ function modalNuevoEvento() {
       extra = { convoca: limpiaNombre($('#dconv', m.el).value), responsable: r.responsable, responsableUid: r.uid, salida, regresoEst: $('#dreg', m.el).value || '', relevo: 1, recambios: [] };
     }
     const nombre = limpiaNombre($(cap ? '#ctema' : '#nnom', m.el).value);
-    const baseId = des ? BASE_ETAC.id : esDirector() ? $('#nbase', m.el).value : st.user.baseId;
+    const baseId = des ? BASE_ETAC.id : esDirector() || esJefeBase() ? $('#nbase', m.el).value : st.user.baseId;
+    const apoyo = !des && esJefeBase() && baseId && baseId !== st.user.baseId ? { apoyoUid: st.user.uid, apoyoNombre: st.user.nombre || st.user.email, apoyoCargo: rolNombre(st.user.rol), apoyoBaseId: st.user.baseId || '', apoyoBaseNombre: baseNombre(st.user.baseId) } : {};
     if (!nombre) return $('#nerr', m.el).textContent = cap ? 'Escribí el tema de la capacitación.' : des ? 'Escribí el destino del despliegue.' : 'Escribí el nombre o lugar del evento.';
     const instructor = limpiaNombre($('#cinst', m.el).value), lugar = limpiaNombre($('#clug', m.el).value), horasCap = Number($('#choras', m.el).value) || null;
     if (cap && !instructor) return $('#nerr', m.el).textContent = 'Escribí el nombre del instructor.';
@@ -270,7 +277,7 @@ function modalNuevoEvento() {
     const b = $('#ncrear', m.el); b.disabled = true; b.textContent = 'Creando…';
     try {
       const citTxt = $('#ncit', m.el).value; const citacion = citTxt ? new Date(citTxt).getTime() : null;
-      const ext = { ...(extra || {}), ...(citacion ? { citacion } : {}) };
+      const ext = { ...(extra || {}), ...(citacion ? { citacion } : {}), ...apoyo };
       const id = await db.crearEvento(cap ? { categoria, tipo: 'Capacitación', nombre, instructor, lugar, horas: horasCap, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, extra: ext }
         : { categoria, tipo, nombre, baseId, baseNombre: baseNombre(baseId), creadoPor: st.user.nombre || st.user.email, whatsapp, extra: ext });
       m.close(); sessionStorage.setItem('etac_abrir_qr', id); location.hash = '#/evento/' + id;
@@ -1432,7 +1439,7 @@ function itemsBitacora(ev, regs, reps, bita) {
   if (!ev) return [];
   const it = [];
   const add = (hora, tipo, texto, por, id) => hora && it.push({ hora, tipo, color: COLOR_BITA[tipo] || '#888', texto, html: esc(texto), por, id });
-  add(ev.inicio, 'evento', `${ev.categoria === 'capacitacion' ? 'Capacitación abierta' : 'Evento abierto'}: ${ev.nombre}`, ev.creadoPor);
+  add(ev.inicio, 'evento', `${ev.categoria === 'capacitacion' ? 'Capacitación abierta' : 'Evento abierto'}: ${ev.nombre}${ev.apoyoUid ? ` · abierto por ${ev.apoyoCargo || ''} Base ${ev.apoyoBaseNombre || ''} · ${ev.apoyoNombre || ''}, en apoyo a Base ${ev.baseNombre}` : ''}`, ev.creadoPor);
   // Llegadas agrupadas por quien registró y minuto
   const grupos = {};
   regs.forEach(r => { if (!r.hora) return; const k = (r.porId || r.id) + '|' + Math.floor(r.hora.getTime() / 60000); (grupos[k] = grupos[k] || []).push(r); });

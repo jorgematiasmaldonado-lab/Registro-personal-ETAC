@@ -58,6 +58,9 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Evento abierto en apoyo (otra jurisdicción)
+Un **Jefe o Sub Jefe de Base** puede abrir un evento en **otra base** cuando los jefes locales están ocupados: en "Abrir evento" elige la base donde ocurre y la app avisa "Lo abrís en apoyo a Base X". El evento queda a nombre de la base local (cuenta en sus estadísticas). Lo manejan hasta el cierre tanto el jefe que lo abrió como los jefes de la base local. Queda en la bitácora, en la tarjeta del evento ("Apoyo: Base …") y en el informe ejecutivo.
+
 ## Equipamiento por operativo
 Pestaña **Equipamiento** del evento:
 - **Stock por base:** cuántos chalecos, bolsas de rescate, DEA, etc. tiene cada base.

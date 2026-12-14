@@ -17,6 +17,9 @@ service cloud.firestore {
     function evento(eid) { return get(/databases/$(database)/documents/eventos/$(eid)).data; }
     // Despliegues: el usuario designado como responsable maneja el evento (no puede cambiar quién es el responsable)
     function esResponsable(d) { return isStaff() && d.get('responsableUid', '') == request.auth.uid; }
+    // Jefe o Sub Jefe de Base de otra jurisdicción que abrió el evento en apoyo: lo maneja hasta el cierre
+    function esJefeBase() { return isStaff() && perfil().rol in ['jefe_base', 'subjefe_base']; }
+    function esApoyo(d) { return isStaff() && d.get('apoyoUid', '') == request.auth.uid; }
 
     match /usuarios/{uid} {
       allow read: if signed() && (request.auth.uid == uid || isStaff());
@@ -70,18 +73,24 @@ service cloud.firestore {
     // Eventos / operativos / capacitaciones
     match /eventos/{eid} {
       allow read: if signed();
-      allow create: if miBase(request.resource.data.baseId) && request.resource.data.estado == 'abierto';
+      allow create: if request.resource.data.estado == 'abierto'
+        && (miBase(request.resource.data.baseId)
+            || (esJefeBase() && request.resource.data.get('apoyoUid', '') == request.auth.uid
+                && request.resource.data.get('categoria', 'operativo') != 'despliegue'));
       allow update: if miBase(resource.data.baseId)
         || (esResponsable(resource.data)
             && request.resource.data.get('responsableUid', '') == resource.data.get('responsableUid', '')
             && request.resource.data.get('responsable', null) == resource.data.get('responsable', null)
+            && request.resource.data.baseId == resource.data.baseId)
+        || (esApoyo(resource.data)
+            && request.resource.data.get('apoyoUid', '') == resource.data.get('apoyoUid', '')
             && request.resource.data.baseId == resource.data.baseId);
       allow delete: if isAdmin();
 
       // Despliegues: salida y regreso de cada efectivo (días)
       match /estadia/{pid} {
         allow read: if signed();
-        allow write: if isStaff() && (miBase(evento(eid).baseId) || evento(eid).get('responsableUid', '') == request.auth.uid);
+        allow write: if isStaff() && (miBase(evento(eid).baseId) || evento(eid).get('responsableUid', '') == request.auth.uid || evento(eid).get('apoyoUid', '') == request.auth.uid);
       }
 
       // Equipamiento del operativo: la Mesa entrega y devuelve; el efectivo declara lo que lleva (la Mesa valida)
