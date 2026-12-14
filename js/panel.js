@@ -381,6 +381,7 @@ function vistaPanel(root, eid) {
         ${des ? `<button class="btn ghost sm" data-a="partediario">${ic.print()} Parte diario</button>` : ''}
         ${cap ? `<button class="btn ghost sm" data-a="asistencia">${ic.print()} Lista de asistencia</button><button class="btn ghost sm" data-a="constancias" style="border-color:#1e3a8a;color:#93c5fd">${ic.dl()} Constancias</button>`
         : `<button class="btn ghost sm" data-a="informe" style="border-color:#1e3a8a;color:#93c5fd">${ic.print()} Informe ejecutivo</button>`}
+        ${!cap ? `<button class="btn ghost sm" data-a="tv" style="border-color:#3f3f46">▣ Pantalla grande</button>` : ''}
         <button class="btn ghost sm" data-a="excel">${ic.dl()} Excel</button>
         <button class="btn ghost sm" data-a="print">${ic.print()} Parte</button>
         ${!ab && puede ? `<button class="btn ghost sm" data-a="respaldo">${ic.dl()} Descargar respaldo</button>` : ''}
@@ -443,7 +444,7 @@ function vistaPanel(root, eid) {
     return regs.filter(r => (!(esDes() || esOp()) || !fe || (fe === 'act') === activo(r)) && (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fm || (fm === '-' ? !r.movilId : r.movilId === fm)) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
   }
   function resumen() {
-    pintarAutoridades(); pintarSumarme(); badgeEquipo();
+    pintarAutoridades(); pintarSumarme(); badgeEquipo(); pintarTV();
     const n = regs.length;
     const nAct = regs.filter(activo).length;
     $('#pcount').textContent = (esDes() || esOp()) && ev.estado === 'abierto' ? nAct : n;
@@ -814,6 +815,76 @@ function vistaPanel(root, eid) {
     }
   }
 
+
+  /* ---------- PANTALLA GRANDE (televisor o proyector del puesto de comando) ---------- */
+  let tv = null;   // { el, mapa, reloj }
+  const durCorta = ms => { const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60); return h ? `${h} h ${m % 60} min` : `${m} min`; };
+  async function abrirTV() {
+    if (tv) return;
+    const el = document.createElement('div');
+    el.id = 'tvpant';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9000;background:#060608;color:#fff;overflow:hidden;font-size:18px';
+    el.innerHTML = `<style>
+      #tvpant .tvg{position:absolute;inset:0;padding:24px 30px;display:grid;grid-template-columns:minmax(300px,22%) 1fr minmax(320px,24%);grid-template-rows:auto 1fr;gap:20px}
+      #tvpant .tc{background:#141417;border:1px solid #26262c;border-radius:18px;padding:18px 20px}
+      #tvpant .tl{font-size:13px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#9a9aa3}
+      #tvpant .col{display:flex;flex-direction:column;gap:16px;min-height:0;overflow:hidden}
+      #tvpant .fila{display:flex;align-items:baseline;gap:10px;margin-top:10px}
+      #tvpant .x{position:absolute;left:14px;bottom:10px;z-index:2;opacity:.35;background:#222;border:1px solid #333;color:#fff;border-radius:10px;padding:6px 12px;font-size:13px}
+      #tvpant .x:hover{opacity:1}
+    </style>
+    <button class="x" data-tvx>Salir de pantalla grande (Esc)</button>
+    <div class="tvg">
+      <div style="grid-column:1/-1;display:flex;align-items:center;gap:22px"><img src="assets/etac.png" onerror="this.remove()" style="height:46px"><div style="min-width:0"><div id="tvtit" style="font-size:30px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="tvsub" style="color:#a1a1aa;font-size:18px;margin-top:2px"></div></div>
+        <div style="margin-left:auto;text-align:right"><div id="tvhora" style="font-size:56px;font-weight:800;letter-spacing:-.02em;line-height:1"></div><div id="tvdur" style="color:#a1a1aa;margin-top:4px"></div></div></div>
+      <div class="col" id="tvizq"></div>
+      <div class="tc" style="padding:0;position:relative;overflow:hidden"><div id="tvmapa" style="position:absolute;inset:0"></div></div>
+      <div class="col" id="tvder"></div>
+    </div>`;
+    document.body.appendChild(el);
+    tv = { el, mapa: null, reloj: setInterval(() => tvReloj(), 1000) };
+    el.addEventListener('click', e => { if (e.target.closest('[data-tvx]')) cerrarTV(); });
+    document.addEventListener('keydown', tvEsc);
+    document.addEventListener('fullscreenchange', tvFs);
+    try { await el.requestFullscreen?.(); } catch {}
+    tvReloj(); pintarTV();
+    try {
+      tv.mapa = await crearMapa($('#tvmapa'), document.createElement('div'), document.createElement('div'), () => {});
+      tv.mapa.pintar(reps, true); tv.mapa.puntos(asig, regs); tv.mapa.capas(capas, capasOcultas, true); if (idec) tv.mapa.idecor(idec);
+    } catch { $('#tvmapa').innerHTML = '<div style="padding:30px;color:#888">No se pudo cargar el mapa.</div>'; }
+  }
+  const tvEsc = e => { if (e.key === 'Escape') cerrarTV(); };
+  const tvFs = () => { if (tv && !document.fullscreenElement && tv.fs) cerrarTV(); if (tv && document.fullscreenElement) tv.fs = true; };
+  function cerrarTV() {
+    if (!tv) return; clearInterval(tv.reloj);
+    try { tv.mapa?.m.remove(); } catch {}
+    tv.el.remove(); tv = null;
+    document.removeEventListener('keydown', tvEsc); document.removeEventListener('fullscreenchange', tvFs);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  }
+  function tvReloj() {
+    if (!tv || !ev) return; const h = $('#tvhora'); if (!h) return;
+    const n = new Date(); h.textContent = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
+    $('#tvdur').textContent = ev.estado === 'abierto' ? `En curso hace ${durCorta(n - ev.inicio)}` : 'Evento cerrado';
+  }
+  function pintarTV() {
+    if (!tv || !ev) return;
+    const ab = ev.estado === 'abierto', pres = regs.filter(r => !esOp() || !ab || presente(r, est));
+    $('#tvtit').textContent = ev.nombre;
+    $('#tvsub').innerHTML = (ev.aCargo || []).length ? `★ A cargo: ${ev.aCargo.map(x => esc([x.cargo, x.nombre].filter(Boolean).join(' · '))).join(' / ')}` : `${esc(ev.tipo)} · Base ${esc(ev.baseNombre)}`;
+    const bases = new Set(pres.map(r => r.baseId)).size, salidas = regs.length - pres.length;
+    const movs = dotaciones().map(d => ({ ...d, regs: d.regs.filter(r => pres.includes(r)) })).filter(d => d.id !== '-' && d.regs.length);
+    const aut = pres.map(r => ({ r, c: autoridadDe(r) })).filter(x => x.c).sort((a, b) => ORDEN_AUT(a.c) - ORDEN_AUT(b.c));
+    const rq = resumenEquipo(equipo);
+    $('#tvizq').innerHTML = `<div class="tc" style="background:linear-gradient(140deg,#2a0d0b,#141417 70%);border-color:#7f1d1d"><div class="tl">${esOp() && ab ? 'Presentes' : 'Efectivos'}</div><div style="font-size:118px;font-weight:800;line-height:1;margin-top:6px">${pres.length}</div><div style="color:#a1a1aa;margin-top:8px">${bases} base${bases === 1 ? '' : 's'} · ${movs.length} móvil${movs.length === 1 ? '' : 'es'}${salidas && esOp() ? ` · ${salidas} con salida` : ''}</div></div>
+      ${aut.length ? `<div class="tc" style="border-color:#854d0e"><div class="tl" style="color:#fcd34d">★ Autoridades</div>${aut.slice(0, 5).map(({ r, c }) => `<div style="margin-top:12px"><div style="font-weight:800;font-size:19px">${esc(r.nombre)}</div><div style="color:#fcd34d;font-size:16px">${esc(c)}</div></div>`).join('')}</div>` : ''}
+      ${rq.length ? `<div class="tc"><div class="tl">Equipamiento afuera</div>${rq.slice(0, 6).map(x => { const s = stockDe(x.tipo); return `<div class="fila"><span style="flex:1">${esc(x.tipo)}</span><b style="font-size:20px">${x.fuera}${s != null ? `<span style="color:#71717a;font-weight:600">/${s}</span>` : ''}</b></div>`; }).join('')}${declarados(equipo).length ? `<div style="color:#fcd34d;font-size:15px;margin-top:10px">${declarados(equipo).length} declarado(s) sin validar</div>` : ''}</div>` : ''}`;
+    const ult = reps.slice().sort((a, b) => b.hora - a.hora).slice(0, 6);
+    $('#tvder').innerHTML = `<div class="tc" style="border-color:${ult.some(r => r.tipo === 'urgente' && r.estado !== 'resuelto') ? '#b91c1c' : '#26262c'}"><div class="tl" style="color:#fca5a5">Últimos reportes</div>${ult.length ? ult.map(r => { const t = tipoRep(r.tipo), tr = r.tipo === 'atencion' && triageDe(r.triage), c = tr ? tr.c : t.c; return `<div style="margin-top:12px;border-left:5px solid ${c};padding-left:12px;${r.estado === 'resuelto' ? 'opacity:.55' : ''}"><div style="font-size:13px;font-weight:800;color:${c}">${esc(t.t.toUpperCase())}${tr ? ' · ' + esc(tr.t) : ''} · ${hora(r.hora)}</div><div style="font-size:18px;line-height:1.3;max-height:2.6em;overflow:hidden">${esc(r.texto || '')}</div><div style="font-size:13px;color:#8a8a93">${esc(r.autorNombre || '')}${r.lugar ? ' · ' + esc(r.lugar) : ''}</div></div>`; }).join('') : '<div style="color:#8a8a93;margin-top:12px">Sin reportes todavía.</div>'}</div>
+      <div class="tc"><div class="tl">Móviles en el operativo</div>${movs.length ? movs.slice(0, 8).map(d => { const ch = d.regs.find(r => r.chofer); return `<div class="fila"><b style="flex:1;font-size:19px">${esc(d.nombre)}</b><span style="color:#a1a1aa">${d.regs.length}${ch ? ' · ' + esc(ch.nombre.split(' ')[0]) : ''}</span></div>`; }).join('') + (movs.length > 8 ? `<div style="color:#8a8a93;margin-top:8px">y ${movs.length - 8} más</div>` : '') : '<div style="color:#8a8a93;margin-top:12px">Sin móviles registrados.</div>'}</div>`;
+    if (tv.mapa) { tv.mapa.pintar(reps); tv.mapa.puntos(asig, regs); tv.mapa.capas(capas, capasOcultas); if (idec) tv.mapa.idecor(idec); }
+  }
+
   /* ---------- AUTORIDADES: a cargo del operativo, presentes y sumarse ---------- */
   const RX_AUT = /(sub\s*)?director|(sub\s*)?jefe\s+de\s+base/i;
   const mismoNombre = (a, b) => { const x = norm(a || ''), y = norm(b || '').split(/\s+/).filter(p => p.length > 2); return y.length >= 2 && y.every(p => x.includes(p)); };
@@ -1128,7 +1199,7 @@ function vistaPanel(root, eid) {
   const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(esc(errorMsg(er)), 'err'));
   const unMov = db.watchMovilEstado(eid, m => { movEst = m; regs = aplicarMoviles(regsRaw, movEst); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
-  const unEq = db.watchEquipo(eid, x => { equipo = x; badgeEquipo(); pintarEquipo(); }, () => {});
+  const unEq = db.watchEquipo(eid, x => { equipo = x; badgeEquipo(); pintarEquipo(); pintarTV(); }, () => {});
   const unCat = db.watchCatalogo(x => { cat = x; pintarEquipo(); }, () => {});
   const unCap = db.watchCapas(eid, c => { capas = c.sort((a, b) => (a.hora || 0) - (b.hora || 0)); pintarCapas(); }, () => {});
   const unSp = db.watchSinPadron(eid, m => { sp = m; Object.entries(m).forEach(([id, x]) => { if (x.dni) { st.dniSinPadron[id] = x.dni; if (!st.dni[id]) st.dni[id] = x.dni; } }); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
@@ -1217,6 +1288,7 @@ function vistaPanel(root, eid) {
       } catch (er) { toast(esc(errorMsg(er)), 'err'); }
     }
     if (a === 'respaldo') { respaldar(false); return; }
+    if (a === 'tv') { abrirTV(); return; }
     if (a === 'borrar') { modalBorrarEvento(ev, regs, reps, asig); return; }
     if (a === 'reabrir' && await confirmar('¿Reabrir el evento para aceptar registros?', { ok: 'Reabrir' })) {
       try { await db.setEstadoEvento(eid, 'abierto'); log('estado', 'Evento reabierto'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
@@ -1224,7 +1296,7 @@ function vistaPanel(root, eid) {
   };
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', 'moviles', '*'].includes(kind)) todo(); },
-    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); unCap(); unIng(); unEq(); unCat(); clearInterval(tick); mapa?.m?.remove(); },
+    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); unCap(); unIng(); unEq(); unCat(); cerrarTV(); clearInterval(tick); mapa?.m?.remove(); },
   };
 }
 

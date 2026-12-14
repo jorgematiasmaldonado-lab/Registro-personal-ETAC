@@ -58,6 +58,23 @@ Se combinan: “Sector 2B · Flanco izquierdo · NO”. El efectivo ve su asigna
 ## Mapa
 Pestaña **Mapa** en el panel: cada reporte con GPS es un punto de color (tipo o triage); los urgentes sin atender laten. Vista de calles (OpenStreetMap) o satélite (Esri). Desde el punto se marca visto, se responde, se resuelve o se abre “Cómo llegar”. La librería de mapas (Leaflet 1.9.4, BSD-2) va incluida en `js/vendor/`.
 
+## Equipamiento por operativo
+Pestaña **Equipamiento** del evento:
+- **Stock por base:** cuántos chalecos, bolsas de rescate, DEA, etc. tiene cada base.
+- **Entregar equipo:** la Mesa elige al efectivo y lo que lleva, con un detalle libre ("N° 12", "sin número").
+- **Declaración del efectivo:** desde su celular el efectivo declara lo que lleva; la Mesa lo **valida**, **corrige** o **rechaza**.
+- **¿Quién tiene qué?** y **Devolver** de a uno o todo. Al dar salida o cerrar el evento la app avisa qué equipos faltan devolver.
+- El informe ejecutivo suma la sección **Equipamiento** y el Excel la hoja **Equipamiento**.
+
+## Respaldo automático
+Al **cerrar el evento** la app descarga un archivo de respaldo (JSON con todo el evento) y el Excel, y guarda una **copia fija en Firebase** que nadie puede modificar (sólo el Administrador la puede borrar). En eventos cerrados está el botón **Descargar respaldo**.
+
+## Capas oficiales de IDECOR
+En el **Mapa**: Riesgo local de incendio, Zonificación de riesgo de incendio (cuarteles), Amenaza y Áreas quemadas 2026, servidas por IDECOR (WMS `idecor-ws.mapascordoba.gob.ar`), con leyenda y transparencia. En eventos de incendio el riesgo local se prende solo. Enlace al índice FWI del día. Necesita internet.
+
+## Pantalla grande
+Botón **Pantalla grande** del evento: vista para televisor o proyector, en pantalla completa, con reloj, presentes, a cargo, autoridades, equipamiento, mapa en vivo, últimos reportes y móviles. Se sale con **Esc**.
+
 ## Informe por período (operativos de varios días)
 Al generar el **Informe ejecutivo** se elige el período: **Todo el operativo**, **Desde una hora** (desde/hasta, con atajos "Esta noche 23:00", "Últimas 6 h" y "Hoy desde 00:00") o **Sólo presentes ahora**. El informe sale como **INFORME PARCIAL** e incluye sólo el personal que estuvo en ese período (según sus turnos), sus horas dentro del período, sus móviles y los reportes, el mapa y la bitácora de ese lapso. También se puede descargar el **Excel del período**.
 
@@ -176,6 +193,8 @@ eventos/{codigo}           categoria (operativo|capacitacion|despliegue), tipo, 
   estadia/{pid}            periodos [{salida, regreso}] (sólo despliegues)
   sinPadron/{pid}          dni, nombre, baseId, guardia, hora (sólo la Mesa)
   bitacora/{id}            tipo, texto, por, hora
+  equipo/{id}              pid, efNombre, baseId, tipo, detalle, estado (declarado|entregado), hora, devuelto, por
+  respaldos/{id}           json, tam, por, hora (copia fija del cierre)
   ingresos/{id}            pid, hora, porId, porNombre (reingreso del efectivo con el QR)
   capas/{id}               tipo, tipoTxt, nombre, color, efectivo {pid, nombre}, geom (texto JSON), km,
                            desde, hasta, origen (kml|kmz|gpx|ubicacion|whatsapp), enviadoPor, por, hora (sólo la Mesa)
