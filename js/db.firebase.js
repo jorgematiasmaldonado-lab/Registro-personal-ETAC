@@ -150,7 +150,7 @@ export const setWhatsappEvento = (id, whatsapp) => updateDoc(doc(fs, 'eventos', 
 // Borra el evento con todos sus registros, reportes y asignaciones (sólo Administrador)
 export async function borrarEvento(eid, progreso) {
   let total = 0;
-  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia', 'sinPadron', 'capas', 'ingresos']) {
+  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia', 'sinPadron', 'capas', 'ingresos', 'equipo', 'respaldos']) {
     const snap = await getDocs(collection(fs, 'eventos', eid, sub));
     for (let i = 0; i < snap.docs.length; i += 400) {
       const b = writeBatch(fs);
@@ -291,3 +291,23 @@ export async function setEstadias(eid, lista, por) {
 export const watchCapas = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'capas'), s => cb(s.docs.map(d => { const r = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...r, hora: fecha(r.hora) || new Date() }; })), logErr(onErr));
 export const addCapa = (eid, c) => setDoc(doc(collection(fs, 'eventos', eid, 'capas')), { ...c, hora: serverTimestamp() });
 export const borrarCapa = (eid, id) => deleteDoc(doc(fs, 'eventos', eid, 'capas', id));
+
+/* ---------- equipamiento por operativo ---------- */
+export const watchCatalogo = (cb, onErr) => onSnapshot(collection(fs, 'equipos'), s => cb(Object.fromEntries(s.docs.map(d => [d.id, d.data().items || []]))), logErr(onErr));
+export const setCatalogo = (baseId, items, por) => setDoc(doc(fs, 'equipos', baseId), { items, por: por || '', hora: serverTimestamp() });
+export const watchEquipo = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'equipo'), s => cb(s.docs.map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, hora: fecha(x.hora)?.getTime() || Date.now() }; })), logErr(onErr));
+export async function addEquipo(eid, lista, por) {
+  const b = writeBatch(fs);
+  lista.forEach(x => b.set(doc(collection(fs, 'eventos', eid, 'equipo')), { pid: x.pid, efNombre: x.efNombre, baseId: x.baseId || '', tipo: x.tipo, detalle: x.detalle || '', estado: 'entregado', hora: serverTimestamp(), devuelto: null, por: por || '' }));
+  await b.commit();
+}
+// El efectivo declara lo que lleva (la Mesa lo valida)
+export async function declararEquipo(eid, ef, lista) {
+  let res = 'ok';
+  for (const x of lista) { const r = await escribir(setDoc(doc(collection(fs, 'eventos', eid, 'equipo')), { pid: ef.pid, efNombre: ef.nombre, baseId: ef.baseId || '', tipo: x.tipo, detalle: x.detalle || '', estado: 'declarado', hora: serverTimestamp() })); if (r && r !== 'ok' && r.code) res = r; }
+  return res;
+}
+export const updEquipo = (eid, id, data) => updateDoc(doc(fs, 'eventos', eid, 'equipo', id), data);
+export const borrarEquipo = (eid, id) => deleteDoc(doc(fs, 'eventos', eid, 'equipo', id));
+/* ---------- respaldo fijo al cerrar ---------- */
+export const addRespaldo = (eid, json, por) => setDoc(doc(collection(fs, 'eventos', eid, 'respaldos')), { json, tam: json.length, por: por || '', hora: serverTimestamp() });

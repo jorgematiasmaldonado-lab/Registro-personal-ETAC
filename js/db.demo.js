@@ -203,7 +203,7 @@ export async function crearEvento(d) {
   S.registros[id] = {}; S.reportes[id] = {}; cambio(); return id;
 }
 export async function setWhatsappEvento(id, whatsapp) { S.eventos[id].whatsapp = whatsapp; cambio(); }
-export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; if (S.estadia) delete S.estadia[eid]; if (S.capas) delete S.capas[eid]; if (S.ingresos) delete S.ingresos[eid]; cambio(); }
+export async function borrarEvento(eid) { delete S.eventos[eid]; delete S.registros[eid]; delete S.reportes[eid]; if (S.asignaciones) delete S.asignaciones[eid]; if (S.movilEstado) delete S.movilEstado[eid]; if (S.bitacora) delete S.bitacora[eid]; if (S.estadia) delete S.estadia[eid]; if (S.capas) delete S.capas[eid]; if (S.ingresos) delete S.ingresos[eid]; if (S.equipo) delete S.equipo[eid]; cambio(); }
 export async function setEstadoEvento(id, estado, resumen) { Object.assign(S.eventos[id], { estado, cierre: estado === 'cerrado' ? new Date().toISOString() : null }, resumen ? { resumen } : {}); cambio(); }
 export async function setResumenEvento(id, resumen) { S.eventos[id].resumen = resumen; cambio(); }
 export async function editarEvento(id, data) { Object.assign(S.eventos[id], data); cambio(); }
@@ -311,3 +311,14 @@ export async function reingresar(eid, pid, por) { await demora(); S.ingresos = S
 export const watchCapas = (eid, cb) => sub(() => cb(Object.entries((S.capas || {})[eid] || {}).map(([id, c]) => ({ id, ...c, hora: fecha(c.hora) }))));
 export async function addCapa(eid, c) { await demora(); S.capas = S.capas || {}; (S.capas[eid] = S.capas[eid] || {})['c' + uid()] = { ...JSON.parse(JSON.stringify(c)), hora: new Date().toISOString() }; cambio(); }
 export async function borrarCapa(eid, id) { delete S.capas[eid][id]; cambio(); }
+
+/* ---------- equipamiento por operativo ---------- */
+export const watchCatalogo = cb => sub(() => cb(JSON.parse(JSON.stringify(S.equipos || {}))));
+export async function setCatalogo(baseId, items) { await demora(); S.equipos = S.equipos || {}; S.equipos[baseId] = items; cambio(); }
+export const watchEquipo = (eid, cb) => sub(() => cb(Object.entries((S.equipo || {})[eid] || {}).map(([id, x]) => ({ id, ...x }))));
+const eqDe = eid => { S.equipo = S.equipo || {}; return (S.equipo[eid] = S.equipo[eid] || {}); };
+export async function addEquipo(eid, lista, por) { await demora(); const m = eqDe(eid); lista.forEach(x => { m['q' + uid()] = { pid: x.pid, efNombre: x.efNombre, baseId: x.baseId || '', tipo: x.tipo, detalle: x.detalle || '', estado: 'entregado', hora: Date.now(), devuelto: null, por: por || '' }; }); cambio(); }
+export async function declararEquipo(eid, ef, lista) { await demora(); const m = eqDe(eid); lista.forEach(x => { m['q' + uid()] = { pid: ef.pid, efNombre: ef.nombre, baseId: ef.baseId || '', tipo: x.tipo, detalle: x.detalle || '', estado: 'declarado', hora: Date.now() }; }); cambio(); return 'ok'; }
+export async function updEquipo(eid, id, data) { const m = eqDe(eid); if (m[id]) Object.assign(m[id], data); cambio(); }
+export async function borrarEquipo(eid, id) { delete eqDe(eid)[id]; cambio(); }
+export async function addRespaldo(eid, json, por) { S.respaldos = S.respaldos || {}; (S.respaldos[eid] = S.respaldos[eid] || []).push({ tam: json.length, por, hora: Date.now() }); cambio(); }

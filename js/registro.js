@@ -1,5 +1,6 @@
 // Pantalla del efectivo: registro en el operativo y reportes a la Mesa de Comando
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
+import { TIPOS_EQUIPO, txtEq } from './equipo.js';
 import db from './db.js';
 import { aplicarMoviles, INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia, fecha, turnosDe, presente, conIngresos } from './util.js';
 
@@ -57,7 +58,7 @@ function modalSinPadron(paraCompanero) {
 const st = {
   ev: undefined, bases: [], padron: [], pmap: {}, regs: {}, reps: [], cargado: { ev: false, padron: false, regs: false, bases: false },
   paso: 'buscar', q: '', q2: '', yo: null, sel: new Set(), enviando: false, resultado: null, noSoyYo: false,
-  rep: null, unMis: null, asig: {}, asigCargada: false, est: {}, ing: {},
+  rep: null, unMis: null, asig: {}, asigCargada: false, est: {}, ing: {}, eq: [], eqForm: [], eqAbierto: false,
   extra: {},   // personas que no figuran en el padrón (agregadas a mano en este celular)
   moviles: [], movil: null, chofer: null, verOtrasBases: false,
 };
@@ -443,10 +444,25 @@ function tarjetaSalida() {
     <div class="small mt8">La Mesa de Comando te dio salida el ${fecha(new Date(u.hasta)).slice(0, 5)} a las ${hora(new Date(u.hasta))}.${abierto() ? ' Si volvés a este operativo, registrá tu nuevo ingreso al llegar.' : ''}</div>
     ${abierto() ? `<button class="btn big block mt16" data-reingreso style="background:#6d28d9;border-color:#6d28d9" ${st.enviando ? 'disabled' : ''}>${st.enviando ? 'Registrando…' : 'Registrar nuevo ingreso'}</button>` : ''}</div>`;
 }
+// Equipamiento: el efectivo declara lo que lleva y la Mesa lo valida
+function tarjetaEquipo() {
+  if (esCap() || !st.yo || !st.regs[st.yo.id]) return '';
+  leerEqForm();
+  const mio = st.eq.filter(x => x.pid === st.yo.id).sort((a, b) => a.hora - b.hora);
+  const estado = x => x.estado === 'declarado' ? '<span style="color:#fcd34d">⏳ falta validar</span>' : x.devuelto ? '<span class="muted">devuelto</span>' : '<span style="color:#86efac">✓ registrado</span>';
+  const lista = mio.length ? `<div class="mt12">${mio.map(x => `<div class="row small mt8" style="gap:8px"><b class="grow">${esc(txtEq(x))}</b><span class="xs">${estado(x)}</span></div>`).join('')}</div>` : '';
+  if (!abierto()) return mio.length ? `<div class="card pad mt16"><div class="label">Mi equipo</div>${lista}</div>` : '';
+  const form = st.eqAbierto ? `<div class="chips mt12">${TIPOS_EQUIPO.map(t => `<button class="chip" data-eqt="${esc(t)}" style="padding:6px 12px;font-size:14px">${esc(t)}</button>`).join('')}<button class="chip" data-eqt="" style="padding:6px 12px;font-size:14px">+ Otro</button></div>
+      ${st.eqForm.map((f, i) => `<div class="row mt8" style="gap:6px" data-eqfila="${i}">${f.libre ? `<input class="input" data-eqtipo placeholder="Equipo" maxlength="40" value="${esc(f.tipo)}" style="padding:9px 10px;font-size:15px;width:42%">` : `<div class="small b" style="width:42%">${esc(f.tipo)}</div>`}<input class="input grow" data-eqdet placeholder="N° o detalle" maxlength="60" value="${esc(f.detalle)}" style="padding:9px 10px;font-size:15px"><button class="iconbtn" data-eqq="${i}" style="width:34px;height:34px">✕</button></div>`).join('')}
+      ${st.eqForm.length ? `<button class="btn big block mt16" data-eqdeclarar style="background:#1d4ed8;border-color:#1d4ed8;color:#fff" ${st.enviando ? 'disabled' : ''}>${st.enviando ? 'Enviando…' : 'Declarar equipo'}</button>` : '<div class="xs muted mt8">Tocá lo que llevás. Si tiene número, escribilo.</div>'}` : '';
+  return `<div class="card pad mt16" style="border-color:#1e40af"><div class="row"><div class="label grow" style="color:#93c5fd">${mio.length ? 'Mi equipo' : '¿Llevás equipo?'}</div>${st.eqAbierto ? '' : `<button class="btn ghost sm" data-eqabrir>${mio.length ? '+ Agregar' : 'Declarar'}</button>`}</div>
+    <div class="small muted mt8">Chaleco, bolsa de rescate, DEA… Declaralo y la Mesa lo valida.</div>${lista}${form}</div>`;
+}
+function leerEqForm() { document.querySelectorAll('[data-eqfila]').forEach(el => { const i = +el.dataset.eqfila; if (!st.eqForm[i]) return; const t = el.querySelector('[data-eqtipo]'); if (t) st.eqForm[i].tipo = t.value; st.eqForm[i].detalle = el.querySelector('[data-eqdet]').value; }); }
 function pasoMio() {
   if (esCap()) return pasoMioCapacitacion();
   const reps = st.reps.slice().sort((a, b) => b.hora - a.hora);
-  return `${evBanner()}${tarjetaYo()}${tarjetaSalida()}${tarjetaAsignacion()}
+  return `${evBanner()}${tarjetaYo()}${tarjetaSalida()}${tarjetaAsignacion()}${tarjetaEquipo()}
     ${abierto() ? `<button class="btn red big block mt20" data-reportar>${ic.msg(20)} Enviar reporte a Mesa de Comando</button>
     <div class="row mt12" style="gap:10px"><button class="btn ghost grow" data-urgente style="border-color:#7f1d1d;color:#fca5a5">URGENTE</button><button class="btn ghost grow" data-comp-add>${ic.users(18)} Registrar compañeros</button></div>` : ''}
     <div class="label mt24">Mis reportes (${reps.length})</div>
@@ -632,6 +648,21 @@ function bindGrupo() {
 function bindComunClick(e) {
   if (e.target.closest('[data-cambiar]')) { st.noSoyYo = true; st.q = ''; irA('buscar'); return true; }
   if (e.target.closest('[data-mio]')) { st.rep = null; st.resultado = null; irA('mio'); return true; }
+  if (e.target.closest('[data-eqabrir]')) { st.eqAbierto = true; render(); return true; }
+  const eqt = e.target.closest('[data-eqt]'); if (eqt) { leerEqForm(); st.eqForm.push(eqt.dataset.eqt ? { tipo: eqt.dataset.eqt, detalle: '' } : { tipo: '', detalle: '', libre: true }); render(); return true; }
+  const eqq = e.target.closest('[data-eqq]'); if (eqq) { leerEqForm(); st.eqForm.splice(+eqq.dataset.eqq, 1); render(); return true; }
+  if (e.target.closest('[data-eqdeclarar]')) {
+    leerEqForm(); const lista = st.eqForm.filter(f => f.tipo.trim()).map(f => ({ tipo: f.tipo.trim().slice(0, 40), detalle: f.detalle.trim().slice(0, 60) }));
+    if (!lista.length || st.enviando) return true;
+    const r = st.regs[st.yo.id]; st.enviando = true; render();
+    db.declararEquipo(eid, { pid: st.yo.id, nombre: r?.nombre || st.yo.nombre, baseId: r?.baseId || st.yo.baseId }, lista).then(res => {
+      st.enviando = false;
+      if (res && res !== 'ok' && res.code) { toast(esc(errorMsg(res)), 'err'); render(); return; }
+      st.eqForm = []; st.eqAbierto = false; render();
+      toast(navigator.onLine ? 'Equipo declarado. La Mesa lo va a validar.' : 'Guardado: se envía cuando haya señal.', 'info', 5000);
+    });
+    return true;
+  }
   if (e.target.closest('[data-reingreso]')) {
     if (st.enviando) return true; st.enviando = true; render();
     db.reingresar(eid, st.yo.id, { id: st.yo.id, nombre: st.yo.nombre }).then(res => {
@@ -707,6 +738,7 @@ async function iniciar() {
     if (st.paso === 'mio') render();
   }, () => {});
   db.watchEstadia(eid, x => { st.est = x; if (st.paso === 'mio') render(); }, () => {});
+  db.watchEquipo(eid, x => { st.eq = x; if (st.paso === 'mio' && !document.activeElement?.closest?.('[data-eqfila]')) render(); }, () => {});
   db.watchIngresos(eid, x => { st.ing = x; if (st.paso === 'mio') render(); }, () => {});
   db.watchMovilEstado(eid, m => { st.movEst = m; if (st.paso === 'mio') { const y = scrollY; render(); scrollTo(0, y); } }, () => {});
   db.watchMoviles(m => { st.moviles = m; if (st.paso === 'movil') refrescar(); }, () => {});

@@ -4,7 +4,7 @@
 const VERSION = 'etac-v24';
 const APP = [
   './', 'index.html', 'registro.html', 'css/app.css',
-  'js/config.js', 'js/db.js', 'js/db.firebase.js', 'js/db.demo.js', 'js/panel.js', 'js/registro.js', 'js/util.js', 'js/qr.js', 'js/resumen.js', 'js/informes.js', 'js/estadisticas.js', 'js/capas.js', 'js/mapa-informe.js', 'js/vendor/leaflet.esm.js', 'css/leaflet.css',
+  'js/config.js', 'js/db.js', 'js/db.firebase.js', 'js/db.demo.js', 'js/panel.js', 'js/registro.js', 'js/util.js', 'js/qr.js', 'js/resumen.js', 'js/informes.js', 'js/estadisticas.js', 'js/capas.js', 'js/equipo.js', 'js/mapa-informe.js', 'js/vendor/leaflet.esm.js', 'css/leaflet.css',
   'assets/etac.png', 'assets/jmm.png', 'assets/favicon.png', 'assets/icon-192.png', 'assets/icon-512.png',
   'manifest-registro.json', 'manifest-panel.json',
 ];

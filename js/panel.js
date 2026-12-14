@@ -15,6 +15,7 @@ import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
 import { vistaEstadisticas, fichaEfectivo } from './estadisticas.js';
 import { modalAgregarCapa, dibujarCapas, tipoCapa, featsDe } from './capas.js';
+import { TIPOS_EQUIPO, COLORES_EQ, enUso, declarados, txtEq, mismoTipo, resumenEquipo, porEfectivo } from './equipo.js';
 
 registrarSW();
 
@@ -324,6 +325,7 @@ function vistaPanel(root, eid) {
   let regsRaw = [];
   let ev = undefined, regs = [], reps = [], asig = {}, movEst = {}, bita = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', fm = '', tab = 'personal', frep = 'abiertos';
   let capas = [], capasOcultas = new Set(), capasAbierta = true;
+  let equipo = [], cat = {};   // equipamiento del operativo y stock por base
   let fbit = 'todo', bitaAbierta = localStorage.getItem('etac_bita_abierta') === '1';
   let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá / presentes, reg = regresaron / con salida)
   let estRaw = {}, ing = {};   // operativos: turnos que carga la Mesa + reingresos de los efectivos
@@ -379,6 +381,7 @@ function vistaPanel(root, eid) {
         : `<button class="btn ghost sm" data-a="informe" style="border-color:#1e3a8a;color:#93c5fd">${ic.print()} Informe ejecutivo</button>`}
         <button class="btn ghost sm" data-a="excel">${ic.dl()} Excel</button>
         <button class="btn ghost sm" data-a="print">${ic.print()} Parte</button>
+        ${!ab && puede ? `<button class="btn ghost sm" data-a="respaldo">${ic.dl()} Descargar respaldo</button>` : ''}
         ${puede ? (ab ? `<button class="btn red sm" data-a="cerrar">${des ? 'Cerrar despliegue' : 'Cerrar evento'}</button>` : `<button class="btn ghost sm" data-a="reabrir">Reabrir</button>`) : ''}
         ${esAdmin() ? `<button class="iconbtn" data-a="borrar" title="Eliminar evento (sólo Administrador)" style="color:#f87171">${ic.trash(19)}</button>` : ''}
       </div></div>`;
@@ -398,7 +401,7 @@ function vistaPanel(root, eid) {
         <div class="card pad row" id="pqr" style="gap:14px;cursor:pointer" data-a="qr"></div>
       </div>
       <div class="card" style="overflow:hidden">
-        <div class="tabs"><button data-tab="personal">${ic.users(18)} ${esCap() ? 'Asistentes' : 'Personal'} <span class="badge" style="background:#2a2a30" id="tcp">0</span></button>${esCap() ? '<span id="tcr" class="hide"></span>' : `<button data-tab="reportes">${ic.msg()} Reportes de campo <span class="badge" id="tcr">0</span></button><button data-tab="mapa">${ic.pin(17)} Mapa</button>`}</div>
+        <div class="tabs"><button data-tab="personal">${ic.users(18)} ${esCap() ? 'Asistentes' : 'Personal'} <span class="badge" style="background:#2a2a30" id="tcp">0</span></button>${esCap() ? '<span id="tcr" class="hide"></span>' : `<button data-tab="reportes">${ic.msg()} Reportes de campo <span class="badge" id="tcr">0</span></button><button data-tab="mapa">${ic.pin(17)} Mapa</button><button data-tab="equipo">Equipamiento <span class="badge" id="tceq" style="background:#2a2a30">0</span></button>`}</div>
         <div id="tpersonal">
           <div class="row wrap" style="padding:14px 16px;border-bottom:1px solid var(--b);gap:12px">
             <div class="search" style="width:320px;max-width:100%">${ic.search()}<input class="input" id="fq" style="padding-top:10px;padding-bottom:10px;font-size:15px" placeholder="Buscar por nombre o DNI…" autocomplete="off"></div>
@@ -417,6 +420,7 @@ function vistaPanel(root, eid) {
           <div id="mapa" style="height:calc(100vh - 250px);min-height:420px;background:#111"></div>
           <div id="mvacio" class="hide card pad small" style="position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:500;text-align:center;max-width:320px"></div>
         </div>
+        <div id="tequipo" class="hide"></div>
       </div></div>
       <div class="card mt16" id="pbita"></div>`;
     $('#fq').oninput = e => { q = e.target.value; filas(); };
@@ -428,14 +432,16 @@ function vistaPanel(root, eid) {
     $('#tpersonal').classList.toggle('hide', tab !== 'personal');
     $('#treportes')?.classList.toggle('hide', tab !== 'reportes');
     $('#tmapa')?.classList.toggle('hide', tab !== 'mapa');
+    $('#tequipo')?.classList.toggle('hide', tab !== 'equipo');
     if (tab === 'mapa') abrirMapa();
+    if (tab === 'equipo') pintarEquipo();
   }
   function filtrados() {
     const d = soloDigitos(q); const porDni = d.length >= 3 && d.length === q.replace(/[\s.]/g, '').length;
     return regs.filter(r => (!(esDes() || esOp()) || !fe || (fe === 'act') === activo(r)) && (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fm || (fm === '-' ? !r.movilId : r.movilId === fm)) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
   }
   function resumen() {
-    pintarAutoridades(); pintarSumarme();
+    pintarAutoridades(); pintarSumarme(); badgeEquipo();
     const n = regs.length;
     const nAct = regs.filter(activo).length;
     $('#pcount').textContent = (esDes() || esOp()) && ev.estado === 'abierto' ? nAct : n;
@@ -496,6 +502,7 @@ function vistaPanel(root, eid) {
         <div class="small muted mt8">${cerrar ? `Hay <b style="color:#fff">${pres.length} presente${pres.length === 1 ? '' : 's'}</b>. Elegí la hora de salida: sus horas se cuentan hasta ahí. Después se cierra el evento.` : uno ? `<b style="color:#fff">${esc(uno.nombre)}</b>` : `${lista.length} efectivos seleccionados`}</div>
         ${uno ? `<div class="card pad mt12 small" style="line-height:1.7">${turnosDe(uno, est).map((t, i) => `Turno ${i + 1}: ${fechaHora(new Date(t.desde))} → ${t.hasta ? fechaHora(new Date(t.hasta)) : '<span style="color:#86efac">presente</span>'}`).join('<br>')}<div class="mt8">Total: <b>${fmtHoras(horasDe(uno, est, (ev.cierre || new Date()).getTime()))} h</b></div></div>` : ''}
         ${pres.length && abierto ? `<label class="field"><span class="label">Hora de salida</span><input class="input" id="shora" type="datetime-local" value="${loc(new Date())}"></label>
+          ${(() => { const q = enUso(equipo).filter(x => pres.some(r => r.id === x.pid)); return q.length ? `<div class="card pad mt12 small" style="border-color:#a16207;background:#1c1606"><b style="color:#fcd34d">Tienen equipo sin devolver (${q.length})</b>${porEfectivo(q).slice(0, 6).map(f => `<div class="xs mt8">${esc(f.nombre)}: ${f.items.map(x => esc(txtEq(x))).join(' · ')}</div>`).join('')}<label class="row mt12" style="gap:8px"><input type="checkbox" id="sdev" checked style="width:18px;height:18px"> Registrar la devolución con la salida</label></div>` : ''; })()}
           ${!uno && fuera.length ? `<div class="xs muted">${fuera.length} ya tenía${fuera.length === 1 ? '' : 'n'} salida: no se toca${fuera.length === 1 ? '' : 'n'}.</div>` : ''}
           <div id="serr" class="small mt12" style="color:#f87171"></div>
           <button class="btn big block mt16" id="sok" style="background:#6d28d9;border-color:#6d28d9">${cerrar ? 'Dar salida y cerrar el evento' : pres.length > 1 ? `Dar salida a ${pres.length}` : 'Dar salida'}</button>` : ''}
@@ -519,6 +526,7 @@ function vistaPanel(root, eid) {
         if (antes) return err(`La salida no puede ser antes del ingreso de ${antes.nombre} (${fechaHora(new Date(turnosDe(antes, est).at(-1).desde))}).`);
         ok.disabled = true; ok.textContent = 'Guardando…';
         try {
+          if ($('#sdev', m.el)?.checked) { const q = enUso(equipo).filter(x => pres.some(r => r.id === x.pid)); await devolver(q, hs); if (q.length) log('equipo', `Devolución con la salida: ${q.length} equipos`); }
           await guardar(pres.map(r => { const t = turnosDe(r, est); t[t.length - 1].hasta = hs; return { pid: r.id, turnos: t }; }),
             `Salida ${fechaHora(new Date(hs))}: ${pres.length === 1 ? pres[0].nombre : pres.length + ' efectivos'}`);
           toast(pres.length === 1 ? 'Salida registrada' : `Salida registrada a ${pres.length} efectivos`); listo = true; m.close(); res(true);
@@ -666,6 +674,144 @@ function vistaPanel(root, eid) {
     $('#freinc', m.el)?.addEventListener('click', () => guardar(p => p.push({ salida: isoDia(new Date()), regreso: null }), `${uno.nombre} vuelve a incorporarse`));
     $('#fsigue', m.el)?.addEventListener('click', () => guardar(p => { p[p.length - 1].regreso = null; }, `${lista.length} efectivos siguen en el despliegue`));
   }
+
+  /* ---------- EQUIPAMIENTO: quién tiene qué ---------- */
+  const tiposEquipo = () => {
+    const out = [...TIPOS_EQUIPO];
+    const add = t => { if (t && !out.some(x => mismoTipo(x, t))) out.push(t); };
+    Object.values(cat).forEach(items => items.forEach(i => add(i.nombre))); equipo.forEach(x => add(x.tipo));
+    return out;
+  };
+  function stockDe(tipo) {
+    const bases = new Set([ev.baseId, ...regs.map(r => r.baseId)]); let n = 0, hay = false;
+    bases.forEach(b => (cat[b] || []).forEach(i => { if (mismoTipo(i.nombre, tipo)) { n += Number(i.cantidad) || 0; hay = true; } }));
+    return hay ? n : null;
+  }
+  function badgeEquipo() { const b = $('#tceq'); if (!b) return; const n = declarados(equipo).length; b.textContent = n || enUso(equipo).length; b.style.background = n ? '#a16207' : '#2a2a30'; }
+  function pintarEquipo() {
+    const box = $('#tequipo'); if (!box || tab !== 'equipo') return;
+    const puede = puedeEv(ev), ab = ev.estado === 'abierto';
+    const res = resumenEquipo(equipo);
+    const tipos = [...res.map(x => x.tipo)];
+    tiposEquipo().forEach(t => { if (!tipos.some(x => mismoTipo(x, t)) && stockDe(t) != null) tipos.push(t); });
+    const fuera = porEfectivo(enUso(equipo)), decl = declarados(equipo), dev = equipo.filter(x => x.estado === 'entregado' && x.devuelto).sort((a, b) => b.devuelto - a.devuelto);
+    box.innerHTML = `<div style="padding:16px">
+      <div class="row wrap" style="gap:10px">${tipos.length ? tipos.map((t, i) => { const r = res.find(x => mismoTipo(x.tipo, t)) || { fuera: 0, entregados: 0 }; const s = stockDe(t), c = COLORES_EQ[i % COLORES_EQ.length];
+        return `<div class="card pad grow" style="min-width:170px;flex:1"><div class="label">${esc(t)}</div><div class="mt8" style="font-size:28px;font-weight:800">${r.fuera}<span class="muted" style="font-size:15px;font-weight:600">${s != null ? ` / ${s}` : ''} afuera</span></div>
+          ${s ? `<div style="height:7px;border-radius:5px;background:#26262c;overflow:hidden;margin-top:8px"><i style="display:block;height:100%;width:${Math.min(100, r.fuera / s * 100)}%;background:${c}"></i></div><div class="xs muted mt8">${Math.max(0, s - r.fuera)} en base${r.entregados - r.fuera ? ` · ${r.entregados - r.fuera} devueltos` : ''}</div>` : `<div class="xs muted mt8">${r.entregados - r.fuera ? `${r.entregados - r.fuera} devueltos · ` : ''}sin stock cargado</div>`}</div>`; }).join('')
+        : '<div class="small muted">Todavía no se entregó equipo. Cargá lo que lleva cada efectivo con “Entregar equipo”, o pedí que lo declaren desde su celular.</div>'}</div>
+      <div class="row wrap mt16" style="gap:16px;align-items:flex-start">
+        <div class="card grow" style="padding:0;min-width:320px;flex:2">
+          <div class="row wrap" style="padding:12px 16px;gap:10px"><b>¿Quién tiene qué?</b><span class="xs muted">${fuera.length} efectivo${fuera.length === 1 ? '' : 's'} con equipo · ${enUso(equipo).length} equipos afuera</span>
+            ${puede ? `<span class="right"></span>${ab ? `<button class="btn red sm" data-eqent>${ic.plus(15)} Entregar equipo</button>` : ''}<button class="btn ghost sm" data-eqstock>Stock por base</button>` : ''}</div>
+          ${fuera.length ? `<div class="list">${fuera.map(f => `<div class="item" style="gap:12px;align-items:center"><div style="min-width:170px"><div class="b small">${esc(f.nombre)}</div><div class="xs muted">${esc(baseNombre(f.baseId))}</div></div>
+            <div class="grow">${f.items.map(x => `<span class="chip" style="padding:4px 10px;font-size:12.5px;margin:2px 4px 2px 0;cursor:default">${esc(txtEq(x))} <span class="muted2">${hora(new Date(x.hora))}</span></span>`).join('')}</div>
+            ${puede ? `<button class="btn ghost sm" data-eqdev="${f.pid}">Devolver</button>` : ''}</div>`).join('')}</div>` : '<div class="small muted" style="padding:0 16px 16px">Nadie tiene equipo afuera.</div>'}
+        </div>
+        <div style="flex:1;min-width:280px;display:flex;flex-direction:column;gap:16px">
+          ${decl.length ? `<div class="card pad" style="border-color:#a16207;background:linear-gradient(140deg,#2a1d06,#141417 70%)"><div class="label" style="color:#fcd34d">Declarado por efectivos · validar (${decl.length})</div>
+            ${porEfectivo(decl).map(f => `<div class="mt12" style="border-top:1px solid rgba(255,255,255,.08);padding-top:10px"><div class="b small">${esc(f.nombre)} <span class="xs muted">· ${hora(new Date(f.items[0].hora))}</span></div>
+              ${f.items.map(x => `<div class="row mt8" style="gap:6px;flex-wrap:wrap"><span class="chip" style="padding:4px 10px;font-size:12.5px;cursor:default">${esc(txtEq(x))}</span>${puede ? `<button class="btn green sm" data-eqval="${x.id}" style="padding:5px 10px">✓ Validar</button><button class="btn ghost sm" data-eqcor="${x.id}" style="padding:5px 10px">Corregir</button><button class="btn ghost sm" data-eqrec="${x.id}" style="padding:5px 10px">Rechazar</button>` : ''}</div>`).join('')}</div>`).join('')}</div>` : ''}
+          <div class="card pad"><div class="label">Devueltos (${dev.length})</div>${dev.length ? dev.slice(0, 8).map(x => `<div class="small mt8">${hora(new Date(x.devuelto))} · <b>${esc(x.efNombre)}</b> · ${esc(txtEq(x))}</div>`).join('') : '<div class="small muted mt8">Todavía no hay devoluciones.</div>'}</div>
+        </div>
+      </div></div>`;
+  }
+  // Entregar equipo desde la Mesa (detalle libre: número, color, "sin número"…)
+  function modalEntregar(pidPre) {
+    const lista = regs.filter(r => !esOp() || presente(r, est)).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    let filas = [];
+    const m = modal(`<h2>Entregar equipo</h2>
+      <label class="field"><span class="label">Efectivo</span><select class="input" id="eqef">${lista.map(r => `<option value="${r.id}" ${r.id === pidPre ? 'selected' : ''}>${esc(r.nombre)} · ${esc(baseNombre(r.baseId))}</option>`).join('')}</select></label>
+      <div class="label mt16">Qué lleva</div><div class="chips mt8">${tiposEquipo().map(t => `<button class="chip" data-eqt="${esc(t)}">${esc(t)}</button>`).join('')}<button class="chip" data-eqt="">+ Otro</button></div>
+      <div id="eqfilas" class="mt12"></div><div class="xs muted mt8">El detalle es libre: número, color, “sin número”, etc.</div>
+      <div id="eqerr" class="small mt12" style="color:#f87171"></div>
+      <button class="btn red big block mt16" id="eqok">Registrar entrega</button>`);
+    const leer = () => $$('[data-eqfila]', m.el).forEach(el => { const i = +el.dataset.eqfila; const t = $('[data-eqtipo]', el); if (t) filas[i].tipo = t.value; filas[i].detalle = $('[data-eqdet]', el).value; });
+    const pintar = () => { $('#eqfilas', m.el).innerHTML = filas.map((f, i) => `<div class="row mt8" style="gap:8px" data-eqfila="${i}">${f.libre ? `<input class="input" data-eqtipo placeholder="Equipo" maxlength="40" value="${esc(f.tipo)}" style="padding:9px 12px;font-size:15px;width:40%">` : `<div class="small b" style="width:40%">${esc(f.tipo)}</div>`}<input class="input grow" data-eqdet placeholder="Detalle (ej: N° 12)" maxlength="60" value="${esc(f.detalle)}" style="padding:9px 12px;font-size:15px"><button class="iconbtn" data-eqq="${i}" style="width:34px;height:34px">✕</button></div>`).join(''); };
+    m.el.addEventListener('click', e => {
+      const t = e.target.closest('[data-eqt]'); if (t) { leer(); filas.push(t.dataset.eqt ? { tipo: t.dataset.eqt, detalle: '' } : { tipo: '', detalle: '', libre: true }); pintar(); $$('[data-eqdet]', m.el).at(-1)?.focus(); }
+      const q = e.target.closest('[data-eqq]'); if (q) { leer(); filas.splice(+q.dataset.eqq, 1); pintar(); }
+    });
+    $('#eqok', m.el).onclick = async () => {
+      leer(); const r = regs.find(x => x.id === $('#eqef', m.el).value); const ok = filas.filter(f => f.tipo.trim());
+      if (!r) return $('#eqerr', m.el).textContent = 'Elegí el efectivo.';
+      if (!ok.length) return $('#eqerr', m.el).textContent = 'Tocá lo que lleva (chaleco, bolsa…).';
+      try {
+        await db.addEquipo(eid, ok.map(f => ({ pid: r.id, efNombre: r.nombre, baseId: r.baseId, tipo: f.tipo.trim().slice(0, 40), detalle: f.detalle.trim().slice(0, 60) })), por());
+        log('equipo', `Equipo entregado a ${r.nombre}: ${ok.map(f => txtEq({ tipo: f.tipo.trim(), detalle: f.detalle.trim() })).join(', ')}`); m.close(); toast('Entrega registrada');
+      } catch (er) { $('#eqerr', m.el).textContent = errorMsg(er); }
+    };
+  }
+  async function devolver(items, hs = Date.now()) {
+    for (const x of items) await db.updEquipo(eid, x.id, { devuelto: hs, devueltoPor: por() });
+  }
+  function modalDevolver(pid) {
+    const items = enUso(equipo).filter(x => x.pid === pid); if (!items.length) return;
+    const m = modal(`<h2>Devolución</h2><div class="small muted mt8">${esc(items[0].efNombre)}</div>
+      <div class="card list mt12">${items.map(x => `<label class="item" style="gap:10px;cursor:pointer"><input type="checkbox" data-eqsel="${x.id}" checked style="width:20px;height:20px"><div class="grow small b">${esc(txtEq(x))}</div><span class="xs muted">desde ${hora(new Date(x.hora))}</span></label>`).join('')}</div>
+      <button class="btn green big block mt16" id="dvok">Registrar devolución</button>`);
+    $('#dvok', m.el).onclick = async () => {
+      const sel = items.filter(x => $(`[data-eqsel="${x.id}"]`, m.el).checked); if (!sel.length) return m.close();
+      try { await devolver(sel); log('equipo', `Devolución de ${items[0].efNombre}: ${sel.map(txtEq).join(', ')}`); m.close(); toast('Devolución registrada'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
+    };
+  }
+  function modalCorregir(x) {
+    const m = modal(`<h2>Corregir y validar</h2><div class="small muted mt8">${esc(x.efNombre)}</div>
+      <label class="field"><span class="label">Equipo</span><input class="input" id="cqt" maxlength="40" value="${esc(x.tipo)}"></label>
+      <label class="field"><span class="label">Detalle</span><input class="input" id="cqd" maxlength="60" value="${esc(x.detalle || '')}"></label>
+      <button class="btn green big block mt16" id="cqok">Guardar y validar</button>`);
+    $('#cqok', m.el).onclick = async () => {
+      const tipo = $('#cqt', m.el).value.trim(); if (!tipo) return;
+      try { await db.updEquipo(eid, x.id, { tipo, detalle: $('#cqd', m.el).value.trim(), estado: 'entregado', validado: Date.now(), validadoPor: por() }); log('equipo', `Validado (corregido) ${x.efNombre}: ${txtEq({ tipo, detalle: $('#cqd', m.el).value.trim() })}`); m.close(); }
+      catch (er) { toast(esc(errorMsg(er)), 'err'); }
+    };
+  }
+  function modalStock() {
+    const editables = esDirector() ? st.bases : st.bases.filter(b => b.id === st.user.baseId);
+    if (!editables.length) return toast('Tu usuario no tiene una base asignada.', 'err');
+    let base = editables.find(b => b.id === st.user.baseId)?.id || editables[0].id;
+    let items = (cat[base] || []).map(x => ({ ...x }));
+    const m = modal(`<h2>Stock de equipamiento</h2><div class="small muted mt8">Cuántos equipos tiene cada base. Sirve para saber cuántos quedan en base durante el operativo.</div>
+      ${editables.length > 1 ? `<label class="field"><span class="label">Base</span><select class="input" id="skb">${editables.map(b => `<option value="${b.id}" ${b.id === base ? 'selected' : ''}>${esc(b.nombre)}</option>`).join('')}</select></label>` : `<div class="label mt16">Base ${esc(baseNombre(base))}</div>`}
+      <div id="skl" class="mt12"></div>
+      <div class="chips mt12">${TIPOS_EQUIPO.map(t => `<button class="chip" data-skadd="${esc(t)}" style="padding:5px 11px">+ ${esc(t)}</button>`).join('')}<button class="chip" data-skadd="" style="padding:5px 11px">+ Otro</button></div>
+      <button class="btn red big block mt16" id="skok">Guardar</button>`);
+    const leer = () => $$('[data-skf]', m.el).forEach(el => { const i = +el.dataset.skf; items[i].nombre = $('[data-skn]', el).value; items[i].cantidad = Number($('[data-skc]', el).value) || 0; });
+    const pintar = () => { $('#skl', m.el).innerHTML = items.length ? items.map((x, i) => `<div class="row mt8" style="gap:8px" data-skf="${i}"><input class="input grow" data-skn maxlength="40" value="${esc(x.nombre)}" placeholder="Equipo" style="padding:9px 12px;font-size:15px"><input class="input" data-skc type="number" min="0" max="999" value="${x.cantidad || ''}" placeholder="Cant." style="width:90px;padding:9px 12px;font-size:15px"><button class="iconbtn" data-skq="${i}" style="width:34px;height:34px">✕</button></div>`).join('') : '<div class="small muted">Sin equipos cargados para esta base.</div>'; };
+    pintar();
+    m.el.addEventListener('click', e => { const a = e.target.closest('[data-skadd]'); if (a) { leer(); items.push({ nombre: a.dataset.skadd, cantidad: 0 }); pintar(); } const q = e.target.closest('[data-skq]'); if (q) { leer(); items.splice(+q.dataset.skq, 1); pintar(); } });
+    const sb = $('#skb', m.el); if (sb) sb.onchange = () => { base = sb.value; items = (cat[base] || []).map(x => ({ ...x })); pintar(); };
+    $('#skok', m.el).onclick = async () => { leer(); try { await db.setCatalogo(base, items.filter(x => x.nombre.trim()).map(x => ({ nombre: x.nombre.trim(), cantidad: x.cantidad })), por()); m.close(); toast('Stock guardado'); } catch (er) { toast(esc(errorMsg(er)), 'err'); } };
+  }
+  // Antes de cerrar: avisar si quedan equipos afuera
+  function avisoEquipoCierre() {
+    const fuera = enUso(equipo); if (!fuera.length) return Promise.resolve(true);
+    return new Promise(res => {
+      let listo = false; const fin = v => { if (!listo) { listo = true; res(v); } };
+      const m = modal(`<h2>Equipos sin devolver (${fuera.length})</h2><div class="small muted mt8">Antes de cerrar, revisá quién tiene equipo.</div>
+        <div class="card list mt12" style="max-height:300px;overflow:auto">${porEfectivo(fuera).map(f => `<div class="item" style="gap:10px"><b class="small grow">${esc(f.nombre)}</b><span class="xs">${f.items.map(x => esc(txtEq(x))).join(' · ')}</span></div>`).join('')}</div>
+        <button class="btn green big block mt16" id="avdev">Marcar todo devuelto y seguir</button>
+        <button class="btn ghost block mt8" id="avsig">Seguir sin devolver (quedan pendientes en el informe)</button>`, { onClose: () => fin(false) });
+      $('#avdev', m.el).onclick = async () => { try { await devolver(fuera); log('equipo', `Devolución general al cerrar: ${fuera.length} equipos`); } catch (er) { toast(esc(errorMsg(er)), 'err'); return; } listo = true; m.close(); res(true); };
+      $('#avsig', m.el).onclick = () => { listo = true; m.close(); res(true); };
+    });
+  }
+
+  /* ---------- RESPALDO: archivo con todo el evento + copia fija en Firebase ---------- */
+  function bajarArchivo(texto, nombre, tipo = 'application/json') {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  async function respaldar(alCerrar) {
+    const datos = { app: 'ETAC · Registro de Personal en Operativos', autor: 'JMM Gestiones y Tecnologías', generado: new Date().toISOString(), alCerrar: !!alCerrar,
+      evento: ev, registros: regsRaw, turnos: est, reportes: reps, asignaciones: asig, moviles: movEst, bitacora: bita, capas, equipo };
+    const json = JSON.stringify(datos);
+    bajarArchivo(json, `ETAC_respaldo_${ev.id}_${fecha(new Date()).replace(/\//g, '-')}_${hora(new Date()).replace(':', 'h')}.json`);
+    if (alCerrar) {
+      const fijo = json.length < 850000 ? json : JSON.stringify({ ...datos, capas: capas.map(({ geom, ...c }) => c), nota: 'Capas del mapa sin geometría por tamaño' });
+      try { await db.addRespaldo(eid, fijo, por()); log('estado', 'Respaldo del cierre guardado'); } catch (er) { toast('No se pudo guardar la copia en Firebase: ' + esc(errorMsg(er)), 'err'); }
+    }
+  }
+
   /* ---------- AUTORIDADES: a cargo del operativo, presentes y sumarse ---------- */
   const RX_AUT = /(sub\s*)?director|(sub\s*)?jefe\s+de\s+base/i;
   const mismoNombre = (a, b) => { const x = norm(a || ''), y = norm(b || '').split(/\s+/).filter(p => p.length > 2); return y.length >= 2 && y.every(p => x.includes(p)); };
@@ -970,6 +1116,8 @@ function vistaPanel(root, eid) {
   const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(esc(errorMsg(er)), 'err'));
   const unMov = db.watchMovilEstado(eid, m => { movEst = m; regs = aplicarMoviles(regsRaw, movEst); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unBita = db.watchBitacora(eid, b => { bita = b; if (ev) pintarBitacora(); }, () => {});
+  const unEq = db.watchEquipo(eid, x => { equipo = x; badgeEquipo(); pintarEquipo(); }, () => {});
+  const unCat = db.watchCatalogo(x => { cat = x; pintarEquipo(); }, () => {});
   const unCap = db.watchCapas(eid, c => { capas = c.sort((a, b) => (a.hora || 0) - (b.hora || 0)); pintarCapas(); }, () => {});
   const unSp = db.watchSinPadron(eid, m => { sp = m; Object.entries(m).forEach(([id, x]) => { if (x.dni) { st.dniSinPadron[id] = x.dni; if (!st.dni[id]) st.dni[id] = x.dni; } }); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
   const unEst = db.watchEstadia(eid, e => { estRaw = e; est = conIngresos(estRaw, ing); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
@@ -989,6 +1137,12 @@ function vistaPanel(root, eid) {
     const cd = e.target.closest('[data-capdel]'); if (cd) { const cp = capas.find(x => x.id === cd.dataset.capdel); if (cp && await confirmar(`¿Borrar <b>${esc(cp.nombre)}</b> del mapa?`, { ok: 'Borrar', peligro: true })) { try { await db.borrarCapa(eid, cp.id); log('mapa', `Se borró del mapa: ${cp.nombre}`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
     const mm = e.target.closest('[data-movmesa]'); if (mm) { modalMovilMesa(mm.dataset.movmesa === 'sel' ? [...sel] : []); return; }
     const feb = e.target.closest('[data-fe]'); if (feb) { fe = feb.dataset.fe; sel.clear(); resumen(); filas(); return; }
+    if (e.target.closest('[data-eqent]')) { modalEntregar(); return; }
+    if (e.target.closest('[data-eqstock]')) { modalStock(); return; }
+    const eqd = e.target.closest('[data-eqdev]'); if (eqd) { modalDevolver(eqd.dataset.eqdev); return; }
+    const eqv = e.target.closest('[data-eqval]'); if (eqv) { const x = equipo.find(y => y.id === eqv.dataset.eqval); if (x) { try { await db.updEquipo(eid, x.id, { estado: 'entregado', validado: Date.now(), validadoPor: por() }); log('equipo', `Validado ${x.efNombre}: ${txtEq(x)}`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
+    const eqc = e.target.closest('[data-eqcor]'); if (eqc) { const x = equipo.find(y => y.id === eqc.dataset.eqcor); if (x) modalCorregir(x); return; }
+    const eqr = e.target.closest('[data-eqrec]'); if (eqr) { const x = equipo.find(y => y.id === eqr.dataset.eqrec); if (x && await confirmar(`¿Rechazar <b>${esc(txtEq(x))}</b> declarado por ${esc(x.efNombre)}?`, { ok: 'Rechazar', peligro: true })) { try { await db.borrarEquipo(eid, x.id); log('equipo', `Rechazado ${x.efNombre}: ${txtEq(x)}`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
     const sal = e.target.closest('[data-salida]'); if (sal) { modalSalida(sal.dataset.salida === 'sel' ? [...sel] : [sal.dataset.salida]); return; }
     if (e.target.closest('[data-salpres]')) { modalSalida(regs.filter(activo).map(r => r.id)); return; }
     const fch = e.target.closest('[data-fechas]'); if (fch) { modalFechas(fch.dataset.fechas === 'sel' ? [...sel] : [fch.dataset.fechas]); return; }
@@ -1020,7 +1174,7 @@ function vistaPanel(root, eid) {
     if (a === 'manual') modalRegistroManual(ev, () => regs);
     if (a === 'simular') db.simularLlegada(eid);
     if (a === 'simrep') db.simularReporte(eid);
-    const extra = { movEst, est, capas, bitacora: itemsBitacora(ev, regs, reps, bita) };
+    const extra = { movEst, est, capas, equipo, bitacora: itemsBitacora(ev, regs, reps, bita) };
     if (a === 'recambio') modalRecambio();
     if (a === 'citar') modalCitacion(ev);
     if (a === 'resp') modalResponsable();
@@ -1030,11 +1184,12 @@ function vistaPanel(root, eid) {
     if (a === 'partediario') informes.modalParteDiario(ctx(), ev, { regs, reps, est, bitacora: extra.bitacora });
     if (a === 'excel') exportarEvento(ev, regs, reps, asig, extra);
     if (a === 'print') imprimirEvento(ev, regs, reps, asig);
-    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, est, capas, bitacora: extra.bitacora, dotaciones: dotaciones(),
-      excel: (evP, d) => exportarEvento({ ...evP, nombre: `${ev.nombre} (parcial ${fecha(evP.inicio).slice(0, 5)} ${hora(evP.inicio)})` }, d.regs, d.reps, asig, { movEst, est: d.est, capas: d.capas, bitacora: d.bitacora }) });
+    if (a === 'informe') informes.modalInforme(ctx(), ev, { regs, reps, asig, movEst, est, capas, equipo, bitacora: extra.bitacora, dotaciones: dotaciones(),
+      excel: (evP, d) => exportarEvento({ ...evP, nombre: `${ev.nombre} (parcial ${fecha(evP.inicio).slice(0, 5)} ${hora(evP.inicio)})` }, d.regs, d.reps, asig, { movEst, est: d.est, capas: d.capas, equipo: d.equipo, bitacora: d.bitacora }) });
     if (a === 'asistencia') informes.imprimirAsistencia(ctx(), ev, regs);
     if (a === 'constancias') informes.modalConstancias(ctx(), ev, regs);
     if (a === 'editcap') modalEditarCapacitacion(ev);
+    if (a === 'cerrar' && !esCap() && !(await avisoEquipoCierre())) return;
     if (a === 'cerrar' && (esOp() && regs.some(activo) ? await modalSalida(regs.filter(activo).map(r => r.id), true) : await confirmar(esCap() ? '¿Cerrar la capacitación? Ya no se aceptan registros y quedan disponibles las constancias.' : esDes() ? `¿Cerrar el despliegue? Los ${regs.filter(activo).length} que siguen allá quedan con regreso hoy y se calculan los días de cada uno.` : '¿Cerrar el evento? Ya no se aceptarán registros ni reportes nuevos.', { ok: esCap() ? 'Cerrar capacitación' : esDes() ? 'Cerrar despliegue' : 'Cerrar evento', peligro: true }))) {
       try {
         const evc = { ...ev, cierre: new Date() };
@@ -1042,8 +1197,13 @@ function vistaPanel(root, eid) {
         await db.setEstadoEvento(eid, 'cerrado', resumenEvento(evc, regs, reps, asig, guardiaDe, est));
         const nom = esCap() ? 'Capacitación cerrada' : esDes() ? 'Despliegue cerrado' : 'Evento cerrado';
         log('estado', nom); toast(nom, 'info');
+        // Respaldo automático: archivo + Excel en este equipo y copia fija en Firebase
+        await respaldar(true);
+        setTimeout(() => exportarEvento(evc, regs, reps, asig, { movEst, est, capas, equipo, bitacora: itemsBitacora(ev, regs, reps, bita) }), 900);
+        toast('Respaldo descargado y guardado', 'info', 5000);
       } catch (er) { toast(esc(errorMsg(er)), 'err'); }
     }
+    if (a === 'respaldo') { respaldar(false); return; }
     if (a === 'borrar') { modalBorrarEvento(ev, regs, reps, asig); return; }
     if (a === 'reabrir' && await confirmar('¿Reabrir el evento para aceptar registros?', { ok: 'Reabrir' })) {
       try { await db.setEstadoEvento(eid, 'abierto'); log('estado', 'Evento reabierto'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
@@ -1051,7 +1211,7 @@ function vistaPanel(root, eid) {
   };
   return {
     update(kind) { if (['bases', 'padron', 'dni', 'config', 'moviles', '*'].includes(kind)) todo(); },
-    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); unCap(); unIng(); clearInterval(tick); mapa?.m?.remove(); },
+    unmount() { unEv(); unRegs(); unReps(); unAsig(); unMov(); unBita(); unEst(); unSp(); unCap(); unIng(); unEq(); unCat(); clearInterval(tick); mapa?.m?.remove(); },
   };
 }
 
@@ -1182,7 +1342,7 @@ function modalAsignar(ev, ids, asig, regs, alTerminar, titulo) {
 
 /* ---------- BITÁCORA: entradas automáticas + anotadas ---------- */
 // Devuelve una lista ordenada por hora: {hora, tipo, color, html, texto, por, id?}
-const COLOR_BITA = { salida: '#a78bfa', mapa: '#38bdf8', evento: '#e3241b', llegada: '#22c55e', reporte: '#f59e0b', respuesta: '#60a5fa', asignacion: '#a78bfa', movil: '#38bdf8', nota: '#f4f4f5', estado: '#e3241b' };
+const COLOR_BITA = { equipo: '#2dd4bf', salida: '#a78bfa', mapa: '#38bdf8', evento: '#e3241b', llegada: '#22c55e', reporte: '#f59e0b', respuesta: '#60a5fa', asignacion: '#a78bfa', movil: '#38bdf8', nota: '#f4f4f5', estado: '#e3241b' };
 function itemsBitacora(ev, regs, reps, bita) {
   if (!ev) return [];
   const it = [];
@@ -1430,6 +1590,12 @@ async function exportarEvento(ev, regs, reps = [], asig = {}, extra = {}) {
       const wst = X.utils.aoa_to_sheet([['Apellido y nombre', 'DNI', 'Base', 'Turno', 'Ingreso', 'Salida', 'Horas del turno', 'Total horas'], ...ft]);
       wst['!cols'] = [{ wch: 34 }, { wch: 12 }, { wch: 18 }, { wch: 7 }, { wch: 17 }, { wch: 26 }, { wch: 14 }, { wch: 11 }];
       X.utils.book_append_sheet(wb, wst, 'Turnos');
+    }
+    if ((extra.equipo || []).length) {
+      const filasQ = extra.equipo.slice().sort((a, b) => a.efNombre.localeCompare(b.efNombre) || a.hora - b.hora).map(x => [x.efNombre, baseNombre(x.baseId), x.tipo, x.detalle || '', x.estado === 'declarado' ? 'Declarado (sin validar)' : x.devuelto ? 'Devuelto' : 'Sin devolver', fechaHora(new Date(x.hora)), x.devuelto ? fechaHora(new Date(x.devuelto)) : '', x.por || x.validadoPor || 'El efectivo']);
+      const wsq = X.utils.aoa_to_sheet([['Efectivo', 'Base', 'Equipo', 'Detalle', 'Estado', 'Entregado', 'Devuelto', 'Registró'], ...filasQ]);
+      wsq['!cols'] = [{ wch: 32 }, { wch: 18 }, { wch: 22 }, { wch: 22 }, { wch: 22 }, { wch: 17 }, { wch: 17 }, { wch: 26 }];
+      X.utils.book_append_sheet(wb, wsq, 'Equipamiento');
     }
     if (extra.capas?.length) {
       const filasC = extra.capas.map(cp => { const f = featsDe(cp); const p = f.find(x => x.t === 'punto'); return [tipoCapa(cp.tipo, cp.tipoTxt).t === 'Otro' && cp.tipoTxt ? cp.tipoTxt : tipoCapa(cp.tipo, cp.tipoTxt).t, cp.nombre, cp.efectivo?.nombre || cp.enviadoPor || '', cp.km || '', cp.desde ? fechaHora(new Date(cp.desde)) : '', cp.hasta ? fechaHora(new Date(cp.hasta)) : '', p ? `${p.c[0][0]}, ${p.c[0][1]}` : '', (cp.origen || '').toUpperCase()]; });

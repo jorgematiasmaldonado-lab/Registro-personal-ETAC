@@ -4,6 +4,7 @@ import { $, $$, esc, fmtDni, hora, fecha, fechaHora, modal, toast, rolNombre, ti
 import { resumenEvento } from './resumen.js';
 import { tipoCapa, featsDe } from './capas.js';
 import { puntosDelInforme, mapasInforme, tablaPuntos } from './mapa-informe.js';
+import { resumenEquipo, enUso, porEfectivo, txtEq } from './equipo.js';
 
 const AZUL = '#0b2a5b', AZUL2 = '#1d4ed8', CELESTE = '#e8f0fe';
 const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -101,6 +102,7 @@ function recortarPeriodo(ev, datos, d, h, soloPresentes) {
       reps: datos.reps.filter(r => en(+r.hora)),
       capas: (datos.capas || []).filter(x => en(x.desde || +x.hora)),
       bitacora: (datos.bitacora || []).filter(b => en(+b.hora)),
+      equipo: (datos.equipo || []).filter(x => ids.has(x.pid)),
       dotaciones: datos.dotaciones.map(x => ({ ...x, regs: x.regs.filter(r => ids.has(r.id)) })).filter(x => x.regs.length),
     },
   };
@@ -163,7 +165,7 @@ export function modalInforme(c, ev, datos) {
   };
 }
 
-function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], bitacora, dotaciones }, op) {
+function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], equipo = [], bitacora, dotaciones }, op) {
   const { st, baseNombre } = c;
   const guardiaDe = id => st.pmap[id]?.guardia || '';
   const R = resumenEvento(ev, regs, reps, asig, guardiaDe, est);
@@ -236,6 +238,9 @@ function htmlInforme(c, ev, { regs, reps, asig, movEst, est = {}, capas = [], bi
     ${nrep ? `<div class="cols avoid"><div><h3>Reportes de campo</h3><table><thead><tr><th>Tipo</th><th>Cant.</th></tr></thead><tbody>${tRep}</tbody></table></div>
       <div><h3>Pacientes por triage</h3><table><thead><tr><th>Triage</th><th>Pac.</th></tr></thead><tbody>${tTri || '<tr><td colspan="2">Sin pacientes</td></tr>'}</tbody></table></div></div>` : ''}
     ${destacados.length ? `<div class="avoid"><h3>Reportes destacados</h3><table><thead><tr><th>Hora</th><th>Tipo</th><th>Efectivo</th><th>Detalle</th><th>Resolución</th></tr></thead><tbody>${destacados.map(r => `<tr><td>${hora(r.hora)}</td><td>${esc(tipoRep(r.tipo).t)}${triageDe(r.triage) ? ' · ' + triageDe(r.triage).t : ''}</td><td>${esc(r.autorNombre)}</td><td>${esc(r.texto)}${r.lugar ? ' — ' + esc(r.lugar) : ''}</td><td>${r.estado === 'resuelto' ? 'Resuelto' : 'Pendiente'}${r.respuesta ? ': ' + esc(r.respuesta) : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${resumenEquipo(equipo).length ? (() => { const rq = resumenEquipo(equipo), fq = porEfectivo(enUso(equipo));
+      return `<div class="avoid"><h3>Equipamiento</h3><table><thead><tr><th>Equipo</th><th>Entregados</th><th>Devueltos</th><th>Sin devolver</th></tr></thead><tbody>${rq.map(x => `<tr><td>${esc(x.tipo)}</td><td style="text-align:right">${x.entregados}</td><td style="text-align:right">${x.devueltos}</td><td style="text-align:right">${x.fuera ? `<b style="color:#b91c1c">${x.fuera}</b>` : '0'}</td></tr>`).join('')}</tbody></table>
+        ${fq.length ? `<div style="font-size:11px;margin-top:6px"><b>${abierto ? 'Equipo afuera al generar el informe' : 'Quedaron sin devolver'}:</b> ${fq.map(f => `${esc(f.nombre)} (${f.items.map(x => esc(txtEq(x))).join(', ')})`).join(' · ')}</div>` : `<div style="font-size:11px;margin-top:6px;color:#555">Todo el equipo entregado fue devuelto.</div>`}</div>`; })() : ''}
     ${capas.length || (op.mapa && reps.some(r => r.geo)) ? (() => {
       const rec = capas.filter(cp => cp.km); const pts = capas.filter(cp => !cp.km);
       const numerados = op.mapa ? puntosDelInforme(capas, reps) : [];

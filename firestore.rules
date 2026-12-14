@@ -54,6 +54,12 @@ service cloud.firestore {
     }
 
     // Móviles de cada base (el efectivo los ve para elegir en qué vino)
+    // Equipamiento disponible por base (chalecos, bolsas de rescate, DEA…)
+    match /equipos/{baseId} {
+      allow read: if isStaff();
+      allow write: if miBase(baseId);
+    }
+
     match /moviles/{mid} {
       allow read: if signed();
       allow create: if miBase(request.resource.data.baseId);
@@ -76,6 +82,27 @@ service cloud.firestore {
       match /estadia/{pid} {
         allow read: if signed();
         allow write: if isStaff() && (miBase(evento(eid).baseId) || evento(eid).get('responsableUid', '') == request.auth.uid);
+      }
+
+      // Equipamiento del operativo: la Mesa entrega y devuelve; el efectivo declara lo que lleva (la Mesa valida)
+      match /equipo/{qid} {
+        allow read: if signed();
+        allow create: if isStaff() || (signed()
+          && evento(eid).estado == 'abierto'
+          && request.resource.data.estado == 'declarado'
+          && request.resource.data.keys().hasOnly(['pid', 'efNombre', 'baseId', 'tipo', 'detalle', 'estado', 'hora'])
+          && request.resource.data.hora == request.time
+          && request.resource.data.tipo is string && request.resource.data.tipo.size() <= 40
+          && request.resource.data.detalle is string && request.resource.data.detalle.size() <= 60
+          && exists(/databases/$(database)/documents/eventos/$(eid)/registros/$(request.resource.data.pid)));
+        allow update, delete: if isStaff();
+      }
+
+      // Respaldo fijo al cerrar: nadie lo modifica; sólo el Administrador lo puede borrar
+      match /respaldos/{rid} {
+        allow read, create: if isStaff();
+        allow update: if false;
+        allow delete: if isAdmin();
       }
 
       // Operativos por turnos: el efectivo que ya tuvo salida registra un nuevo ingreso con el QR
