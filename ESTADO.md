@@ -66,6 +66,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [ ] Probar las capas de IDECOR y la pantalla grande con internet real.
 
 ## Problemas conocidos
+- Algunos iPhone que ya usaron la app en otro operativo ven "No tenés permiso" al abrir el QR (cámara o WhatsApp). Probable sesión anónima vieja que no se renueva. Solución temporal: borrar los datos de github.io en Safari o abrir el link en Chrome.
 - Hasta publicar las reglas nuevas, el equipamiento, la copia del respaldo y abrir eventos en apoyo dan error de permisos.
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
 - Hasta publicar las reglas nuevas, el registro con móvil da error en Firebase.
@@ -76,6 +77,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Esconder ese texto no alcanza: la página lo necesita. Hay que cambiar el método y reconvertir el padrón.
 
 ## Próximos pasos
+- Después del operativo: renovar sola la sesión anónima del QR, reintentar, mensaje claro y registro del error en el Panel JMM. Probar primero en una versión aparte con un iPhone afectado.
 - Publicar las reglas nuevas, con la parte de reingresos.
 - Publicar las reglas nuevas en Firebase.
 - Importar la planilla de móviles de Punilla.
