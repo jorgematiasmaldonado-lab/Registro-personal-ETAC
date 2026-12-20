@@ -91,6 +91,9 @@ Para operativos de varios días o noches con el evento abierto (por ejemplo, de 
 - La Mesa le **da salida** a cada efectivo: de a uno (tocando la hora en la lista), a varios seleccionados o con **Dar salida a presentes**. Se elige la hora; viene puesta la actual. Se puede deshacer.
 - Las horas de cada uno se cuentan **desde su registro hasta su salida**, no hasta el cierre del evento.
 - Si vuelve otra noche, escanea el QR, entra con su nombre y toca **Registrar nuevo ingreso**. Se abre otro turno y las horas se suman.
+- En el QR, los que ya vinieron aparecen como "Salió … · tocá para registrar nuevo ingreso". Si no se les dio salida pero pasaron **más de 8 horas**, aparece "¿Volviste hoy?" y también pueden reingresar; la Mesa recibe el aviso **Volvieron sin salida del turno anterior** para cargar la hora (hasta entonces ese turno no suma horas).
+- Al registrar compañeros se pueden marcar los que vuelven otro día (se les registra el nuevo ingreso).
+- Desde la Mesa, **Registrar efectivo** ofrece **Nuevo ingreso** para quien ya estaba registrado (si no tenía salida, pide la hora; sugiere las 06:00).
 - El contador muestra los **presentes**; hay filtros Presentes / Con salida / Todos.
 - Al cerrar el evento, si quedan presentes, la app pide la hora de salida (o cerrar sin darles salida).
 - El informe ejecutivo (anexo) muestra ingreso → salida y horas de cada uno, y el Excel suma la hoja **Turnos**.

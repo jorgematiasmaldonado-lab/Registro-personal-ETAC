@@ -9,7 +9,7 @@ import {
   normalizarWA, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable,
   SECTORES_NUM, SUBSECTORES, PARTES_INCENDIO, CARDINALES, TAREAS, etiquetaSector, colorTexto,
   BASE_ETAC, BASE_EXT, etiquetaInst, aplicarMoviles, leerCoordenadas, fmtCoord, linkMapa, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
-  turnosDe, presente, horasDe, conSalidas, conIngresos, fmtHoras,
+  turnosDe, presente, horasDe, conSalidas, conIngresos, fmtHoras, puedeReingresar, faltaSalida, salidaSugerida,
 } from './util.js';
 import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
@@ -401,6 +401,7 @@ function vistaPanel(root, eid) {
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="card pad hero" style="${esCap() ? 'background:linear-gradient(140deg,#0f1d3d,#141417 70%);border-color:#1e3a8a' : esDes() ? 'background:linear-gradient(140deg,#2a1d06,#141417 70%);border-color:#854d0e' : ''}"><div class="label" style="color:${esCap() ? '#93c5fd' : esDes() ? '#fcd34d' : '#ff8a82'}">${esCap() ? 'Asistentes a la capacitación' : esDes() ? (ev.estado === 'abierto' ? 'En el despliegue ahora' : 'Efectivos que participaron') : ev.estado === 'abierto' ? 'Presentes en el operativo' : 'Efectivos en el operativo'}</div>
           <div class="bigcount mt8" id="pcount">0</div><div class="chips mt12" id="psub"></div></div>
+        <div id="pfalta"></div>
         ${!esCap() ? '<div class="card pad hide" id="paut" style="border-color:#854d0e;background:linear-gradient(140deg,#231a06,#141417 70%)"></div>' : ''}
         ${esDes() ? `<div class="card pad"><div class="label" style="margin-bottom:10px">Relevos</div><div id="prel"></div></div>` : ''}
         ${esCap() ? '' : `<div class="card pad"><div class="row" style="margin-bottom:10px"><div class="label">Móviles y dotaciones</div><span class="xs muted right" id="pmovn"></span></div><div id="pmov"></div>${puedeEv(ev) ? `<button class="btn ghost sm block mt12" data-movmesa>${ic.plus(15)} Agregar móvil</button>` : ''}</div>`}
@@ -451,7 +452,7 @@ function vistaPanel(root, eid) {
     return regs.filter(r => (!(esDes() || esOp()) || !fe || (fe === 'act') === activo(r)) && (!fb || r.baseId === fb) && (!fg || guardiaDe(r.id) === fg) && (!fm || (fm === '-' ? !r.movilId : r.movilId === fm)) && (!fs || (fs === '-' ? !asig[r.id] : asig[r.id]?.sector === fs)) && (!q.trim() || (porDni ? (st.dni[r.id] || '').includes(d) : coincide(norm(r.nombre), q))));
   }
   function resumen() {
-    pintarAutoridades(); pintarSumarme(); badgeEquipo(); pintarTV();
+    pintarAutoridades(); pintarSumarme(); badgeEquipo(); pintarTV(); pintarFaltaSalida();
     const n = regs.length;
     const nAct = regs.filter(activo).length;
     $('#pcount').textContent = (esDes() || esOp()) && ev.estado === 'abierto' ? nAct : n;
@@ -493,6 +494,59 @@ function vistaPanel(root, eid) {
       dibujarQR($('#pqrimg'), linkRegistro(eid), 256).catch(() => { $('#pqrimg').innerHTML = '<div class="xs" style="color:#000">QR sin conexión</div>'; });
     } else if (pq && ev && ev.estado !== 'abierto') { pq.dataset.ok = ''; pq.innerHTML = `<div class="small muted">Evento cerrado · no acepta registros nuevos.</div>`; }
   }
+  // Nuevo ingreso cargado por la Mesa (vuelve otro día). Si no tenía salida, se pide a qué hora salió
+  function modalReingresoMesa(pid, alFinal) {
+    const r = regs.find(x => x.id === pid); if (!r) return;
+    const t = turnosDe(r, est), u = t.at(-1), ahora = Date.now();
+    const loc = ms => { const x = new Date(ms); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+    if (!u.hasta && ahora - u.desde < 8 * 3600000) return toast(`${esc(r.nombre)} ya está presente desde las ${hora(new Date(u.desde))}.`, 'info');
+    const m = modal(`<h2>Nuevo ingreso</h2><div class="small mt8"><b>${esc(r.nombre)}</b></div>
+      <div class="small muted mt8">${u.hasta ? `Salió el ${fechaHora(new Date(u.hasta))}.` : `Ingresó el ${fechaHora(new Date(u.desde))} y <b style="color:#fcd34d">no tiene salida cargada</b>.`}</div>
+      ${u.hasta ? '' : `<label class="field"><span class="label">¿A qué hora salió del turno anterior?</span><input class="input" id="rsal" type="datetime-local" value="${loc(salidaSugerida(u.desde))}"></label>`}
+      <label class="field"><span class="label">Nuevo ingreso</span><input class="input" id="ring" type="datetime-local" value="${loc(ahora)}"></label>
+      <div id="rerr" class="small mt12" style="color:#f87171"></div>
+      <button class="btn big block mt16" id="rok" style="background:#6d28d9;border-color:#6d28d9">Registrar nuevo ingreso</button>`);
+    const ingDef = $('#ring', m.el).value;
+    $('#rok', m.el).onclick = async () => {
+      const err = x => { $('#rerr', m.el).textContent = x; };
+      const vIng = $('#ring', m.el).value, hi = vIng === ingDef ? Date.now() : new Date(vIng).getTime();
+      const sal = u.hasta || new Date($('#rsal', m.el).value).getTime();
+      if (!isFinite(hi) || !isFinite(sal)) return err('Completá las horas.');
+      if (sal < u.desde) return err('La salida no puede ser antes del ingreso anterior.');
+      if (hi <= sal) return err('El nuevo ingreso tiene que ser después de la salida.');
+      const nt = t.map(x => ({ desde: x.desde, hasta: x.hasta })); nt[nt.length - 1].hasta = sal; nt.push({ desde: hi, hasta: null });
+      try {
+        await db.setTurnos(eid, [{ pid, turnos: nt }], por());
+        estRaw[pid] = { ...(estRaw[pid] || {}), turnos: nt }; est = conIngresos(estRaw, ing);
+        log('llegada', `Nuevo ingreso (Mesa): ${r.nombre} · ${fechaHora(new Date(hi))}${u.hasta ? '' : ` · salida anterior ${fechaHora(new Date(sal))}`}`);
+        m.close(); toast(`${esc(r.nombre)}: nuevo ingreso registrado`); resumen(); filas(); alFinal?.();
+      } catch (er) { err(errorMsg(er)); }
+    };
+  }
+  // Volvieron sin que se les diera salida del turno anterior: la Mesa carga la hora
+  function pintarFaltaSalida() {
+    const box = $('#pfalta'); if (!box) return;
+    const lista = esOp() ? regs.filter(r => faltaSalida(r, est)) : [];
+    box.innerHTML = lista.length && puedeEv(ev) ? `<div class="card pad mt16" style="border-color:#a16207;background:linear-gradient(140deg,#2a1d06,#141417 70%)"><div class="label" style="color:#fcd34d">Volvieron sin salida del turno anterior (${lista.length})</div>
+      <div class="xs muted mt8">Hasta cargarla, ese turno no suma horas.</div>
+      ${lista.map(r => { const f = turnosDe(r, est).find(x => x.falta); return `<div class="row mt12" style="gap:8px"><div class="grow small"><b>${esc(r.nombre)}</b><div class="xs muted">Ingreso ${fechaHora(new Date(f.desde))}</div></div><button class="btn sm" data-faltasal="${r.id}" style="background:#a16207;border-color:#a16207">Cargar salida</button></div>`; }).join('')}</div>` : '';
+  }
+  function modalFaltaSalida(pid) {
+    const r = regs.find(x => x.id === pid); if (!r) return;
+    const t = turnosDe(r, est), i = t.findIndex(x => x.falta); if (i < 0) return;
+    const sig = t[i + 1]?.desde || Date.now();
+    const loc = ms => { const x = new Date(ms); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+    const m = modal(`<h2>Salida del turno anterior</h2><div class="small mt8"><b>${esc(r.nombre)}</b></div><div class="small muted mt8">Ingresó el ${fechaHora(new Date(t[i].desde))} y volvió el ${fechaHora(new Date(sig))}.</div>
+      <label class="field"><span class="label">¿A qué hora salió?</span><input class="input" id="fsal" type="datetime-local" value="${loc(salidaSugerida(t[i].desde, sig))}"></label>
+      <div id="ferr" class="small mt12" style="color:#f87171"></div><button class="btn big block mt16" id="fok" style="background:#a16207;border-color:#a16207">Guardar salida</button>`);
+    $('#fok', m.el).onclick = async () => {
+      const sal = new Date($('#fsal', m.el).value).getTime();
+      if (!isFinite(sal) || sal < t[i].desde || sal >= sig) return $('#ferr', m.el).textContent = `La salida tiene que estar entre ${fechaHora(new Date(t[i].desde))} y ${fechaHora(new Date(sig))}.`;
+      const nt = t.map(x => ({ desde: x.desde, hasta: x.hasta })); nt[i].hasta = sal;
+      try { await db.setTurnos(eid, [{ pid, turnos: nt }], por()); estRaw[pid] = { ...(estRaw[pid] || {}), turnos: nt }; est = conIngresos(estRaw, ing); log('salida', `Salida cargada (turno anterior) ${r.nombre}: ${fechaHora(new Date(sal))}`); m.close(); toast('Salida guardada'); resumen(); filas(); }
+      catch (er) { $('#ferr', m.el).textContent = errorMsg(er); }
+    };
+  }
   // Operativos: ingreso, salida y horas de cada efectivo
   function celdaTurno(r, puede) {
     const t = turnosDe(r, est), u = t[t.length - 1], fin = (ev.cierre || new Date()).getTime();
@@ -516,7 +570,7 @@ function vistaPanel(root, eid) {
           ${!uno && fuera.length ? `<div class="xs muted">${fuera.length} ya tenía${fuera.length === 1 ? '' : 'n'} salida: no se toca${fuera.length === 1 ? '' : 'n'}.</div>` : ''}
           <div id="serr" class="small mt12" style="color:#f87171"></div>
           <button class="btn big block mt16" id="sok" style="background:#6d28d9;border-color:#6d28d9">${cerrar ? 'Dar salida y cerrar el evento' : pres.length > 1 ? `Dar salida a ${pres.length}` : 'Dar salida'}</button>` : ''}
-        ${uno && !pres.length && abierto ? `<button class="btn ghost block mt16" id="sdes">Deshacer la salida (sigue presente)</button><div class="xs muted mt8">Si vuelve otra noche, que escanee el QR y toque “Registrar nuevo ingreso”.</div>` : ''}
+        ${uno && !pres.length && abierto ? `<button class="btn block mt16" data-reingpanel="${uno.id}" style="background:#6d28d9;border-color:#6d28d9">Registrar nuevo ingreso (vuelve hoy)</button><button class="btn ghost block mt8" id="sdes">Deshacer la salida (sigue presente)</button><div class="xs muted mt8">Si vuelve otra noche, que escanee el QR y toque “Registrar nuevo ingreso”.</div>` : ''}
         ${!uno && !pres.length ? '<div class="small mt12">Ninguno de los seleccionados está presente.</div>' : ''}
         ${cerrar ? '<button class="btn ghost block mt8" id="ssin">Cerrar sin dar salida (cuentan hasta el cierre)</button>' : ''}`, { onClose: () => fin(false) });
       const guardar = async (cambios, texto) => {
@@ -548,6 +602,7 @@ function vistaPanel(root, eid) {
         catch (er) { toast(esc(errorMsg(er)), 'err'); }
       };
       const sin = $('#ssin', m.el); if (sin) sin.onclick = () => { listo = true; m.close(); res(true); };
+      const rp = $('[data-reingpanel]', m.el); if (rp) rp.onclick = () => { listo = true; m.close(); res(false); modalReingresoMesa(uno.id); };
     });
   }
   function filas() {
@@ -1234,6 +1289,8 @@ function vistaPanel(root, eid) {
     const eqv = e.target.closest('[data-eqval]'); if (eqv) { const x = equipo.find(y => y.id === eqv.dataset.eqval); if (x) { try { await db.updEquipo(eid, x.id, { estado: 'entregado', validado: Date.now(), validadoPor: por() }); log('equipo', `Validado ${x.efNombre}: ${txtEq(x)}`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
     const eqc = e.target.closest('[data-eqcor]'); if (eqc) { const x = equipo.find(y => y.id === eqc.dataset.eqcor); if (x) modalCorregir(x); return; }
     const eqr = e.target.closest('[data-eqrec]'); if (eqr) { const x = equipo.find(y => y.id === eqr.dataset.eqrec); if (x && await confirmar(`¿Rechazar <b>${esc(txtEq(x))}</b> declarado por ${esc(x.efNombre)}?`, { ok: 'Rechazar', peligro: true })) { try { await db.borrarEquipo(eid, x.id); log('equipo', `Rechazado ${x.efNombre}: ${txtEq(x)}`); } catch (er) { toast(esc(errorMsg(er)), 'err'); } } return; }
+    const fs = e.target.closest('[data-faltasal]'); if (fs) { modalFaltaSalida(fs.dataset.faltasal); return; }
+    const rin = e.target.closest('[data-reingpanel]'); if (rin) { modalReingresoMesa(rin.dataset.reingpanel); return; }
     const sal = e.target.closest('[data-salida]'); if (sal) { modalSalida(sal.dataset.salida === 'sel' ? [...sel] : [sal.dataset.salida]); return; }
     if (e.target.closest('[data-salpres]')) { modalSalida(regs.filter(activo).map(r => r.id)); return; }
     const fch = e.target.closest('[data-fechas]'); if (fch) { modalFechas(fch.dataset.fechas === 'sel' ? [...sel] : [fch.dataset.fechas]); return; }
@@ -1262,7 +1319,7 @@ function vistaPanel(root, eid) {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a || !ev) return;
     if (a === 'qr') modalQR(ev);
     if (a === 'wa') modalWA(ev);
-    if (a === 'manual') modalRegistroManual(ev, () => regs);
+    if (a === 'manual') modalRegistroManual(ev, () => regs, { reingreso: modalReingresoMesa });
     if (a === 'simular') db.simularLlegada(eid);
     if (a === 'simrep') db.simularReporte(eid);
     const extra = { movEst, est, capas, equipo, bitacora: itemsBitacora(ev, regs, reps, bita) };
@@ -1644,7 +1701,7 @@ function descargarCartelQR(ev, qrCanvas) {
 }
 
 /* ---------- registro manual desde la Mesa ---------- */
-function modalRegistroManual(ev, getRegs) {
+function modalRegistroManual(ev, getRegs, op = {}) {
   const m = modal(`<h2>Registrar efectivo</h2><div class="muted small mt8">Para quien no tiene celular o señal. Queda registrado por la Mesa de Comando.</div>
     <div class="search mt16">${ic.search()}<input class="input" id="mq" placeholder="Apellido o DNI" autocomplete="off"></div><div id="mres" class="mt12"></div>`);
   const pintar = async () => {
@@ -1654,10 +1711,11 @@ function modalRegistroManual(ev, getRegs) {
     else if (qv.trim().length >= 2) r = st.padron.filter(p => p.activo !== false && coincide(p.nombreBusq, qv)).slice(0, 10);
     const regs = Object.fromEntries(getRegs().map(x => [x.id, x]));
     $('#mres', m.el).innerHTML = r.length ? `<div class="card list" style="overflow:hidden">${r.map(p => `<div class="item">${avatar(p.nombre, col(p.baseId))}<div class="grow"><div class="b">${esc(p.nombre)}</div><div class="xs muted">Base ${esc(baseNombre(p.baseId))} · DNI ${esc(fmtDni(st.dni[p.id] || '') || '***' + p.dniFin)}</div></div>
-      ${regs[p.id] ? `<span class="xs" style="color:#4ade80">Registrado ${hora(regs[p.id].hora)}</span>` : `<button class="btn green sm" data-reg="${p.id}">Registrar</button>`}</div>`).join('')}</div>` : (qv.trim() ? '<div class="muted small">Sin coincidencias en el padrón.</div>' : '');
+      ${regs[p.id] ? (op.reingreso && ev.categoria !== 'capacitacion' && ev.categoria !== 'despliegue' && ev.estado === 'abierto' ? `<button class="btn sm" data-rein="${p.id}" style="background:#6d28d9;border-color:#6d28d9">Nuevo ingreso</button>` : `<span class="xs" style="color:#4ade80">Registrado ${hora(regs[p.id].hora)}</span>`) : `<button class="btn green sm" data-reg="${p.id}">Registrar</button>`}</div>`).join('')}</div>` : (qv.trim() ? '<div class="muted small">Sin coincidencias en el padrón.</div>' : '');
   };
   $('#mq', m.el).oninput = pintar; setTimeout(() => $('#mq', m.el).focus(), 50);
   m.el.onclick = async e => {
+    const ri = e.target.closest('[data-rein]'); if (ri) { op.reingreso(ri.dataset.rein, () => setTimeout(pintar, 300)); return; }
     const b = e.target.closest('[data-reg]'); if (!b) return;
     const p = st.pmap[b.dataset.reg]; b.disabled = true; b.textContent = '…';
     const [r] = await db.registrar(ev.id, [{ id: p.id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId) }], { id: 'mesa:' + st.user.uid, nombre: (st.user.nombre || 'Jefe') + ' (Mesa)' });

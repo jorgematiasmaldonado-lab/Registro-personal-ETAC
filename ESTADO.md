@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 14/12/2026
+**Última actualización:** 20/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,10 +14,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Jefes y Sub Jefes de Base pueden abrir eventos en otra base, en apoyo.
-- El evento queda a nombre de la base local y lo manejan los dos hasta el cierre.
-- Queda registrado en la bitácora, en la tarjeta del evento y en el informe.
-- Versión de la app etac-v25.
+- Se mejoró el reingreso de quien vuelve otro día al mismo operativo.
+- En el QR aparece "tocá para registrar nuevo ingreso" para los que ya vinieron.
+- Sin salida cargada, se puede reingresar pasadas 8 horas y la Mesa recibe un aviso para cargarla.
+- Al registrar compañeros se pueden marcar los que vuelven.
+- La Mesa puede cargar un nuevo ingreso desde "Registrar efectivo".
+- Versión de la app etac-v26.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.

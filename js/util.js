@@ -309,9 +309,20 @@ export function aplicarMoviles(regs, movEst = {}) {
 export function turnosDe(reg, estadia) {
   const e = estadia?.[reg.id] || {};
   const t = (e.turnos?.length ? e.turnos : [{ desde: +reg.hora || Date.now(), hasta: null }]).map(x => ({ ...x }));
-  for (const h of (e.ingresos || []).slice().sort((a, b) => a - b)) { const u = t[t.length - 1]; if (u.hasta && h > u.hasta) t.push({ desde: h, hasta: null }); }
+  for (const h of (e.ingresos || []).slice().sort((a, b) => a - b)) {
+    const u = t[t.length - 1];
+    if (u.hasta && h > u.hasta) t.push({ desde: h, hasta: null });
+    else if (!u.hasta && h - u.desde >= REINGRESO_MIN) { u.hasta = u.desde; u.falta = true; t.push({ desde: h, hasta: null }); }
+  }
   return t;
 }
+// Volver otro día sin que le hayan dado salida: se permite pasadas 8 horas del último ingreso
+export const REINGRESO_MIN = 8 * 3600000;
+export const faltaSalida = (reg, estadia) => turnosDe(reg, estadia).some(x => x.falta);
+// ¿Puede registrar un nuevo ingreso? (tiene salida, o ingresó hace más de 8 h)
+export function puedeReingresar(reg, estadia, ahora = Date.now()) { const u = turnosDe(reg, estadia).at(-1); return !!u.hasta || ahora - u.desde >= REINGRESO_MIN; }
+// Hora sugerida de salida de un turno: las 06:00 siguientes al ingreso (sin pasar el tope)
+export function salidaSugerida(desde, tope = Date.now()) { const d = new Date(desde); d.setHours(6, 0, 0, 0); if (+d <= desde) d.setDate(d.getDate() + 1); return Math.min(+d, tope - 60000); }
 export const presente = (reg, estadia) => { const t = turnosDe(reg, estadia); return !t[t.length - 1].hasta; };
 export const horasDe = (reg, estadia, fin) => turnosDe(reg, estadia).reduce((s, x) => s + Math.max(0, (x.hasta || fin) - x.desde) / 3600000, 0);
 export const conSalidas = estadia => Object.values(estadia || {}).some(e => e?.turnos?.some(x => x.hasta) || e?.ingresos?.length);

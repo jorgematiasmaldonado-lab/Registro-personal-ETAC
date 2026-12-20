@@ -2,7 +2,7 @@
 // Maldonado Jorge Matias · JMM Gestiones y Tecnologías
 import { TIPOS_EQUIPO, txtEq } from './equipo.js';
 import db from './db.js';
-import { aplicarMoviles, INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia, fecha, turnosDe, presente, conIngresos } from './util.js';
+import { aplicarMoviles, INSTITUCIONES, etiquetaInst, linkComoLlegar, linkMapa, fmtCoord, $, esc, norm, ic, credit, avatar, colorBase, coincide, personaId, soloDigitos, hora, toast, modal, errorMsg, TIPOS_REPORTE, TRIAGE, FRASES_REPORTE, tipoRep, triageDe, waLink, fmtWA, registrarSW, puedeInstalar, instalarApp, alCambiarInstalable, diasEntre, isoDia, fecha, turnosDe, presente, conIngresos, puedeReingresar } from './util.js';
 
 import { imprimirConstancias } from './informes.js';
 
@@ -112,8 +112,17 @@ function pantallaCodigo(msg = '') {
 function pantallaError(titulo, texto) {
   app.innerHTML = marco(`<div class="card pad mt20" style="text-align:center"><div class="bb" style="font-size:22px">${titulo}</div><div class="muted mt8">${texto}</div></div>`);
 }
+// Operativo: si ya vino otro día (tiene salida o pasaron 8 h), puede registrar un nuevo ingreso
+const opTurnos = () => !esCap() && st.ev?.categoria !== 'despliegue';
+const reingresable = pid => { const r = st.regs[pid]; return !!r && opTurnos() && abierto() && puedeReingresar(r, conIngresos(st.est, st.ing)); };
+function infoReingreso(pid) {
+  const r = st.regs[pid], u = turnosDe(r, conIngresos(st.est, st.ing)).at(-1);
+  return u.hasta ? `<span style="color:#c4b5fd">Salió el ${fecha(new Date(u.hasta)).slice(0, 5)} ${hora(new Date(u.hasta))} · tocá para registrar nuevo ingreso</span>`
+    : `<span style="color:#c4b5fd">Ingresó el ${fecha(new Date(u.desde)).slice(0, 5)} ${hora(new Date(u.desde))} · ¿volvió? tocá para registrar nuevo ingreso</span>`;
+}
 function regInfo(pid) {
   const r = st.regs[pid]; if (!r) return '';
+  if (reingresable(pid)) return infoReingreso(pid);
   const por = r.porId === pid ? 'él/ella mismo/a' : (r.porNombre || 'Mesa de Comando');
   return `Ya registrado por ${esc(por.split(',')[0])} · ${hora(r.hora)}`;
 }
@@ -127,8 +136,9 @@ function filaPersona(p, { modo = 'buscar', marcado = false } = {}) {
       <div class="grow"><div class="b ellipsis">${esc(p.nombre)}</div><div class="xs muted">${sub}</div></div>
       <span class="chip xs" style="padding:4px 10px;border-color:${col(p.baseId)}66;color:${col(p.baseId)}">${esc(baseNombre(p.baseId))}</span></button>`;
   }
-  return `<button class="item ${reg ? 'dis' : ''}" data-comp="${p.id}" ${reg ? 'disabled' : ''}>
-    <div class="check ${reg ? 'done' : marcado ? 'on' : ''}">${reg ? ic.check('#22c55e', 15) : marcado ? ic.check('#fff', 15) : ''}</div>
+  const bloq = reg && !reingresable(p.id);
+  return `<button class="item ${bloq ? 'dis' : ''}" data-comp="${p.id}" ${bloq ? 'disabled' : ''}>
+    <div class="check ${bloq ? 'done' : marcado ? 'on' : ''}">${bloq ? ic.check('#22c55e', 15) : marcado ? ic.check('#fff', 15) : ''}</div>
     <div class="grow"><div class="b ellipsis" style="font-size:14.5px">${esc(p.nombre)}</div><div class="xs muted">${reg ? `<span style="color:#4ade80">${regInfo(p.id)}</span>` : subPersona(p)}</div></div></button>`;
 }
 
@@ -366,6 +376,9 @@ async function enviar() {
     const m = st.movil && st.movil.id !== SIN_MOVIL ? st.movil : null;
     const extra = m ? { movilId: m.id, movilNombre: m.nombre, ...(m.tipo && m.nuevo ? { movilTipo: m.tipo } : {}), choferId: st.chofer && st.chofer !== '_otro' ? st.chofer : '' } : {};
     const res = await db.registrar(eid, personas, { id: st.yo.id, nombre: st.yo.nombre }, extra);
+    // Compañeros que vuelven otro día: nuevo ingreso
+    const reing = [...st.sel].filter(id => st.regs[id] && reingresable(id));
+    for (const id of reing) { const x = await db.reingresar(eid, id, { id: st.yo.id, nombre: st.yo.nombre }); if (!(x && x !== 'ok' && x.code)) { (st.ing[id] = st.ing[id] || []).push(Date.now()); res.push({ id, ok: true, reingreso: true }); } }
     localStorage.setItem(YO_KEY, st.yo.id);
     st.resultado = { res, hora: new Date(), movil: m?.nombre || '' };
     st.paso = 'listo'; st.sel = new Set(); st.q2 = ''; st.movil = null; st.chofer = null;
@@ -438,6 +451,10 @@ function pedirConstancia() {
 function tarjetaSalida() {
   if (esCap() || st.ev?.categoria === 'despliegue' || !st.yo || !st.regs[st.yo.id]) return '';
   const r = st.regs[st.yo.id], e = conIngresos(st.est, st.ing), t = turnosDe(r, e), u = t[t.length - 1];
+  if (!u.hasta && abierto() && Date.now() - u.desde >= 8 * 3600000) return `<div class="card pad mt16" style="border-color:#6d28d9;background:linear-gradient(135deg,#1e1033,#141417)">
+    <div class="label" style="color:#c4b5fd">¿Volviste hoy?</div>
+    <div class="small mt8">Tu último ingreso fue el ${fecha(new Date(u.desde)).slice(0, 5)} a las ${hora(new Date(u.desde))}. Si volviste a este operativo, registrá tu nuevo ingreso.</div>
+    <button class="btn big block mt16" data-reingreso style="background:#6d28d9;border-color:#6d28d9" ${st.enviando ? 'disabled' : ''}>${st.enviando ? 'Registrando…' : 'Registrar nuevo ingreso'}</button></div>`;
   if (!u.hasta) return t.length > 1 ? `<div class="card pad mt16 small" style="border-color:#14532d;color:#86efac">● Presente · nuevo ingreso ${fecha(new Date(u.desde)).slice(0, 5)} ${hora(new Date(u.desde))} (turno ${t.length})</div>` : '';
   return `<div class="card pad mt16" style="border-color:#6d28d9;background:linear-gradient(135deg,#1e1033,#141417)">
     <div class="label" style="color:#c4b5fd">Tenés salida</div>
