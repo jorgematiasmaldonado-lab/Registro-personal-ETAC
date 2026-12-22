@@ -736,7 +736,30 @@ window.addEventListener('online', alCambiarRed); window.addEventListener('offlin
 alCambiarInstalable(() => { if (listo() && st.ev && ['buscar', 'mio'].includes(st.paso)) render(); });
 
 /* ---------- inicio ---------- */
+// Usuarios de la Mesa: Director, Sub Director, Jefe y Sub Jefe de Base van directo a la Mesa de Comando
+const ROLES_MESA = ['admin', 'director', 'subdirector', 'jefe_base', 'subjefe_base'];
+const perfilMesa = () => new Promise(res => {
+  let listo = false, un = null;
+  const fin = p => { if (listo) return; listo = true; try { un && un(); } catch {} res(p); };
+  setTimeout(() => fin(null), 2500);
+  try { un = db.onAuth(p => fin(p && !p.sinPerfil ? p : null)); if (listo && un) un(); } catch { fin(null); }
+});
+function enlaceMesa() {
+  if (document.getElementById('irMesa')) return;
+  const a = document.createElement('a');
+  a.id = 'irMesa'; a.href = eid ? `index.html#/evento/${encodeURIComponent(eid)}` : 'index.html';
+  a.textContent = 'Ir a la Mesa de Comando →';
+  a.style.cssText = 'position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:50;background:#1d4ed8;color:#fff;font-weight:700;font-size:13px;padding:8px 12px;border-radius:999px;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.4)';
+  document.body.appendChild(a);
+}
 async function iniciar() {
+  // Sesión de la Mesa en este dispositivo
+  const mesa = await perfilMesa();
+  if (mesa) {
+    localStorage.removeItem(ULT_KEY);   // no recordar el evento para usuarios de la Mesa
+    if (ROLES_MESA.includes(mesa.rol)) { location.replace(eid ? `index.html#/evento/${encodeURIComponent(eid)}` : 'index.html'); return; }
+    enlaceMesa();   // Jefe de Guardia: puede registrarse, con salida a la Mesa siempre visible
+  }
   if (!eid) return render();
   try { await db.ensureAnon(); } catch (e) { return pantallaError('Sin conexión', 'No se pudo conectar. Revisá la señal y volvé a abrir el link.'); }
   const fallo = e => pantallaError('No se pudo cargar', esc(errorMsg(e)));

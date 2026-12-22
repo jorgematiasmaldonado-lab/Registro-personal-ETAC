@@ -85,6 +85,7 @@ Al generar el **Informe ejecutivo** se elige el período: **Todo el operativo**,
 - **A cargo del operativo:** debajo del título del evento hay una línea "A cargo" con **cambiar**. Se eligen una o varias autoridades de la lista o se escriben a mano (cargo y nombre). Cada cambio queda en la bitácora y el informe muestra quién quedó a cargo y los cambios con horario.
 - **Autoridades presentes:** el panel tiene una tarjeta aparte con los Directores, Sub Directores, Jefes y Sub Jefes de Base registrados en el evento, y si siguen presentes.
 - **Sumarse desde la app:** cuando una autoridad abre un evento en curso y no está registrada, la app pregunta "¿Participás de este operativo?": **Sumarme como participante** (pide el DNI una vez, el móvil y si maneja) o **Sólo ver**. También hay un botón **Sumarme** en la barra del evento.
+- **Link de registro y autoridades:** si el Director, Sub Director, Jefe o Sub Jefe de Base ya inició sesión y toca el link o el QR del evento, la app lo lleva directo a la Mesa de Comando en ese evento (no queda trabado en la pantalla de registro). El Jefe de Guardia puede registrarse y tiene el botón "Ir a la Mesa de Comando".
 
 ## Operativos por turnos: salida y reingreso
 Para operativos de varios días o noches con el evento abierto (por ejemplo, de 00 a 06 hs tres noches seguidas):
