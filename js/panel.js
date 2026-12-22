@@ -334,6 +334,7 @@ function vistaPanel(root, eid) {
   let capas = [], capasOcultas = new Set(), capasAbierta = true;
   const claveIdec = `etac_idecor_${eid}`;
   let idec = null;   // capas de IDECOR activas en este evento (se recuerda en el dispositivo)
+  const guardarIdec = () => { try { localStorage.setItem(claveIdec, JSON.stringify(idec)); } catch {} };
   let equipo = [], cat = {};   // equipamiento del operativo y stock por base
   let fbit = 'todo', bitaAbierta = localStorage.getItem('etac_bita_abierta') === '1';
   let est = {}, fe = 'act';   // despliegue: días de cada uno y filtro (act = siguen allá / presentes, reg = regresaron / con salida)
@@ -1060,13 +1061,30 @@ function vistaPanel(root, eid) {
     if (mapa?.capas) mapa.capas(capas, capasOcultas);
     const puede = puedeEv(ev);
     if (!idec) { try { idec = JSON.parse(localStorage.getItem(claveIdec)); } catch {} idec = idec || { on: /incend|fuego|iiff/i.test(`${ev.tipo} ${ev.nombre}`) ? ['riesgo'] : [], op: 0.6 }; }
-    mapa?.idecor?.(idec);
+    mapa?.idecor?.(idec); tv?.mapa?.idecor?.(idec);
     const esInc = /incend|fuego|iiff/i.test(`${ev.tipo} ${ev.nombre}`);
+    const qc = quemadoCfg(idec);
+    const bloqueQuemado = () => `<div class="mt8" style="border:1px solid var(--b);border-radius:12px;padding:8px 10px">
+        <div class="row wrap" style="gap:6px"><b class="xs">Áreas quemadas</b>
+          <button class="chip ${qc.modo === 'uno' ? 'on' : ''}" data-qmodo="uno" style="padding:4px 10px;font-size:12px">Un año</button>
+          <button class="chip ${qc.modo === 'varios' ? 'on' : ''}" data-qmodo="varios" style="padding:4px 10px;font-size:12px">Varios años</button></div>
+        <div class="row wrap mt8" style="gap:6px">${qc.modo === 'uno'
+          ? QUEMADO_ANIOS.map(a => `<button class="chip ${qc.anio === a ? 'on' : ''}" data-qanio="${a}" style="padding:5px 12px;font-size:13px">${a}</button>`).join('')
+          : QUEMADO_ANIOS.map(a => `<label class="chip" style="padding:5px 10px;font-size:13px;gap:6px;cursor:pointer;${qc.anios.includes(a) ? `border-color:${QUEMADO_COL[a][0]}` : ''}"><input type="checkbox" data-qchk="${a}" ${qc.anios.includes(a) ? 'checked' : ''} style="width:16px;height:16px;accent-color:${QUEMADO_COL[a][0]}"><span style="width:11px;height:11px;border-radius:3px;background:${QUEMADO_COL[a][0]}"></span>${a}</label>`).join('')}</div>
+        ${qc.modo === 'varios' && !qc.anios.length ? '<div class="xs muted mt8">Tildá uno o más años.</div>' : ''}
+        <div class="xs muted mt8">IDECOR publica las áreas quemadas desde 2021.</div></div>`;
+    const leyendasIdec = () => [
+      ...IDECOR_CAPAS.filter(c => c.n && idec.on.includes(c.k)).map(c => tarjetaLeyenda(esc(c.t), `<img src="${leyendaIdecor(c.n)}" alt="" onerror="this.replaceWith(document.createTextNode('(sin leyenda)'))" style="display:block;max-height:150px;max-width:100%">`)),
+      ...(idec.on.includes('quemado') ? [qc.modo === 'uno'
+        ? tarjetaLeyenda(`Áreas quemadas ${qc.anio}`, `<img src="${leyendaIdecor(capaQuemado(qc.anio))}" alt="" onerror="this.replaceWith(document.createTextNode('(sin leyenda)'))" style="display:block;max-height:150px;max-width:100%">`)
+        : qc.anios.length ? tarjetaLeyenda('Áreas quemadas por año', qc.anios.slice().sort((a, b) => b - a).map(a => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#111;padding:2px 0"><span style="width:16px;height:16px;border-radius:4px;background:#f5a623;filter:${filtroAnio(a)};border:1px solid #0002"></span>${a}</div>`).join('')) : ''] : [])
+    ].join('');
     const bloqueIdec = `<div class="mt12" style="border-top:1px solid var(--b);padding-top:10px">
       <div class="row wrap" style="gap:8px"><b class="small">Capas oficiales IDECOR</b>${esInc ? '<span class="chip" style="padding:2px 9px;font-size:11px;color:#fdba74;border-color:#9a3412;cursor:default">Recomendadas en incendios</span>' : ''}<a class="xs right" href="https://www.idecor.gob.ar/nuevo-mapas-diarios-de-indices-de-riesgo-de-incendio/" target="_blank" rel="noopener" style="color:#93c5fd">Índice FWI del día ↗</a></div>
       <div class="row wrap mt8" style="gap:6px">${IDECOR_CAPAS.map(c => `<button class="chip ${idec.on.includes(c.k) ? 'on' : ''}" data-idec="${c.k}" title="${esc(c.d)}" style="padding:6px 12px;font-size:13px">${esc(c.t)}</button>`).join('')}</div>
       ${idec.on.length ? `<div class="row mt8 xs muted" style="gap:8px">Transparencia <input type="range" min="15" max="100" value="${Math.round(idec.op * 100)}" data-idecop style="width:150px"></div>
-        <div class="row wrap mt8" style="gap:14px;align-items:flex-start">${IDECOR_CAPAS.filter(c => idec.on.includes(c.k)).map(c => `<div class="xs"><div class="muted">${esc(c.t)}</div><img src="${leyendaIdecor(c.n)}" alt="" onerror="this.replaceWith(document.createTextNode('(sin leyenda)'))" style="max-height:110px;margin-top:4px"></div>`).join('')}</div>` : ''}
+        ${idec.on.includes('quemado') ? bloqueQuemado() : ''}
+        <div class="row wrap mt8" style="gap:12px;align-items:flex-start">${leyendasIdec()}</div>` : ''}
       <div class="xs muted mt8">Fuente: IDECOR · Gobierno de Córdoba. Necesita internet; fuera de las zonas relevadas no muestra nada.</div></div>`;
     box.innerHTML = `<div class="row wrap" style="gap:10px"><b class="small">Capas del mapa</b><span class="xs muted">${capas.length ? `${capas.length} · ${String(Math.round(capas.reduce((s, c) => s + (c.km || 0), 0) * 100) / 100).replace('.', ',')} km recorridos` : 'Recorridos KML/GPX, zonas y ubicaciones de WhatsApp'}</span>
         ${capas.length ? `<button class="xs muted" data-capt style="text-decoration:underline">${capasAbierta ? 'ocultar lista' : 'ver lista'}</button>` : ''}
@@ -1076,7 +1094,8 @@ function vistaPanel(root, eid) {
           <span style="width:12px;height:12px;border-radius:3px;background:${cp.color || tp.c};flex:none"></span>
           <button class="grow small" data-capz="${cp.id}" style="text-align:left;min-width:0"><b>${esc(cp.nombre)}</b> <span class="xs muted">${esc(cp.tipoTxt || tp.t)}${cp.km ? ' · ' + String(cp.km).replace('.', ',') + ' km' : ''}${cp.efectivo ? ' · ' + esc(cp.efectivo.nombre) : cp.enviadoPor ? ' · ' + esc(cp.enviadoPor) : ''}${cp.desde ? ' · ' + hora(new Date(cp.desde)) : ''}</span></button>
           ${puede ? `<button class="iconbtn" data-capdel="${cp.id}" title="Borrar" style="width:30px;height:30px">${ic.trash(14)}</button>` : ''}</div>`; }).join('')}</div>` : ''}${bloqueIdec}`;
-    const rg = $('[data-idecop]', box); if (rg) rg.oninput = () => { idec.op = rg.value / 100; mapa?.idecor?.(idec); try { localStorage.setItem(claveIdec, JSON.stringify(idec)); } catch {} };
+    const rg = $('[data-idecop]', box); if (rg) rg.oninput = () => { idec.op = rg.value / 100; mapa?.idecor?.(idec); tv?.mapa?.idecor?.(idec); guardarIdec(); };
+    box.querySelectorAll('[data-qchk]').forEach(ch => ch.onchange = () => { const q = quemadoCfg(idec), a = +ch.dataset.qchk; q.anios = ch.checked ? [...new Set([...q.anios, a])] : q.anios.filter(x => x !== a); idec.q = q; guardarIdec(); pintarCapas(); });
   }
 
   /* ---------- La Mesa agrega un móvil y le pone dotación y chofer ---------- */
@@ -1276,7 +1295,9 @@ function vistaPanel(root, eid) {
     const fr = e.target.closest('[data-fr]'); if (fr) { frep = fr.dataset.fr; reportes(); return; }
     if (e.target.closest('[data-sinpad]')) { modalSinPadron(); return; }
     if (e.target.closest('[data-capadd]')) { modalAgregarCapa({ st, db, eid, regs, capas, por, log, baseNombre }); return; }
-    const idb = e.target.closest('[data-idec]'); if (idb) { const k = idb.dataset.idec; idec.on = idec.on.includes(k) ? idec.on.filter(x => x !== k) : [...idec.on, k]; try { localStorage.setItem(claveIdec, JSON.stringify(idec)); } catch {} pintarCapas(); return; }
+    const qm = e.target.closest('[data-qmodo]'); if (qm) { const q = quemadoCfg(idec); q.modo = qm.dataset.qmodo; if (q.modo === 'varios' && !q.anios.length) q.anios = [q.anio]; idec.q = q; guardarIdec(); pintarCapas(); return; }
+    const qa = e.target.closest('[data-qanio]'); if (qa) { const q = quemadoCfg(idec); q.anio = +qa.dataset.qanio; idec.q = q; guardarIdec(); pintarCapas(); return; }
+    const idb = e.target.closest('[data-idec]'); if (idb) { const k = idb.dataset.idec; idec.on = idec.on.includes(k) ? idec.on.filter(x => x !== k) : [...idec.on, k]; guardarIdec(); pintarCapas(); return; }
     if (e.target.closest('[data-capt]')) { capasAbierta = !capasAbierta; pintarCapas(); return; }
     const cv = e.target.closest('[data-capv]'); if (cv) { cv.checked ? capasOcultas.delete(cv.dataset.capv) : capasOcultas.add(cv.dataset.capv); pintarCapas(); return; }
     const cz = e.target.closest('[data-capz]'); if (cz) { const cp = capas.find(x => x.id === cz.dataset.capz); if (cp && mapa?.enfocarCapa) { capasOcultas.delete(cp.id); pintarCapas(); mapa.enfocarCapa(cp); } return; }
@@ -1561,9 +1582,18 @@ const IDECOR_CAPAS = [
   { k: 'riesgo', n: 'idecor:riesgo_total', t: 'Riesgo local de incendio', d: 'Riesgo alto, medio y bajo en las localidades relevadas' },
   { k: 'zonas', n: 'idecor:zonas_riesgo_cuarteles', t: 'Zonificación de riesgo de incendio', d: 'Por zona de cuartel de bomberos, en toda la provincia' },
   { k: 'amenaza', n: 'idecor:riesgo_amenaza_total', t: 'Amenaza de incendio', d: 'Componente de amenaza del mapa de riesgo local' },
-  { k: 'quemado', n: 'idecor:area_quemada_2026', t: 'Áreas quemadas 2026', d: 'Superficie afectada por incendios en 2026' },
+  { k: 'quemado', t: 'Áreas quemadas', d: 'Superficie afectada por incendios, por año (IDECOR publica desde 2021)' },
 ];
-const leyendaIdecor = n => `${IDECOR_WMS}?service=WMS&version=1.1.1&request=GetLegendGraphic&format=image/png&width=16&height=16&layer=${encodeURIComponent(n)}&LEGEND_OPTIONS=fontColor:0xE5E7EB;fontAntiAliasing:true;bgColor:0x141417;fontSize:11`;
+// Áreas quemadas por año: un año por vez (colores de IDECOR) o varios juntos (un color por año)
+const QUEMADO_ANIOS = [2026, 2025, 2024, 2023, 2022, 2021];
+const QUEMADO_COL = { 2026: ['#ef4444', -46], 2025: ['#f97316', -24], 2024: ['#eab308', 10], 2023: ['#22c55e', 92], 2022: ['#38bdf8', 166], 2021: ['#a855f7', -142] };   // color y giro de tono calibrado
+const capaQuemado = a => `idecor:area_quemada_${a}`;
+// Recolorea la imagen de IDECOR: pasa a gris, tiñe y gira el tono al color del año
+const filtroAnio = a => `grayscale(1) brightness(.8) sepia(1) saturate(7) hue-rotate(${QUEMADO_COL[a][1]}deg)`;
+const quemadoCfg = cfg => { const q = cfg.q || {}; return { modo: q.modo === 'varios' ? 'varios' : 'uno', anio: QUEMADO_ANIOS.includes(q.anio) ? q.anio : QUEMADO_ANIOS[0], anios: (q.anios || []).filter(a => QUEMADO_ANIOS.includes(a)) }; };
+const aniosQuemado = cfg => { if (!cfg.on.includes('quemado')) return []; const q = quemadoCfg(cfg); return q.modo === 'varios' ? q.anios : [q.anio]; };
+const leyendaIdecor = n => `${IDECOR_WMS}?service=WMS&version=1.1.1&request=GetLegendGraphic&format=image/png&transparent=false&width=18&height=18&layer=${encodeURIComponent(n)}&LEGEND_OPTIONS=fontColor:0x111111;fontAntiAliasing:true;bgColor:0xFFFFFF;fontSize:13;fontStyle:bold;dpi:110`;
+const tarjetaLeyenda = (titulo, cuerpo) => `<div style="background:#fff;color:#111;border:1px solid #d4d4d8;border-radius:10px;padding:8px 10px;max-width:100%"><div style="font-size:12px;font-weight:800;color:#111;margin-bottom:4px">${titulo}</div>${cuerpo}</div>`;
 
 async function crearMapa(el, leyenda, vacio, accion) {
   if (!document.querySelector('link[data-leaflet]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'css/leaflet.css'; l.dataset.leaflet = '1'; document.head.appendChild(l); }
@@ -1634,11 +1664,16 @@ async function crearMapa(el, leyenda, vacio, accion) {
   // IDECOR: prende o apaga capas WMS y ajusta la transparencia
   const wms = {};
   function idecor(cfg) {
-    IDECOR_CAPAS.forEach(c => {
-      const on = cfg.on.includes(c.k);
-      if (on && !wms[c.k]) wms[c.k] = L.tileLayer.wms(IDECOR_WMS, { layers: c.n, format: 'image/png', transparent: true, version: '1.1.1', opacity: cfg.op, maxZoom: 19, attribution: 'IDECOR · Gobierno de Córdoba', zIndex: 5 });
-      if (wms[c.k]) { wms[c.k].setOpacity(cfg.op); on ? (!m.hasLayer(wms[c.k]) && wms[c.k].addTo(m)) : (m.hasLayer(wms[c.k]) && m.removeLayer(wms[c.k])); }
-    });
+    const capa = (k, n, on, filtro) => {
+      if (on && !wms[k]) wms[k] = L.tileLayer.wms(IDECOR_WMS, { layers: n, format: 'image/png', transparent: true, version: '1.1.1', opacity: cfg.op, maxZoom: 19, attribution: 'IDECOR · Gobierno de Córdoba', zIndex: 5 });
+      if (!wms[k]) return;
+      wms[k].setOpacity(cfg.op);
+      on ? (!m.hasLayer(wms[k]) && wms[k].addTo(m)) : (m.hasLayer(wms[k]) && m.removeLayer(wms[k]));
+      const ct = wms[k].getContainer?.(); if (ct) ct.style.filter = on && filtro ? filtro : '';
+    };
+    IDECOR_CAPAS.filter(c => c.n).forEach(c => capa(c.k, c.n, cfg.on.includes(c.k)));
+    const anios = aniosQuemado(cfg), varios = quemadoCfg(cfg).modo === 'varios';
+    QUEMADO_ANIOS.forEach(a => capa('q' + a, capaQuemado(a), anios.includes(a), varios ? filtroAnio(a) : ''));
   }
   return { L, m, pintar, enfocar, puntos, capas, enfocarCapa, idecor };
 }

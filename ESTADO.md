@@ -14,12 +14,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- El link de registro ahora reconoce a las autoridades con sesión iniciada.
-- Director, Sub Director, Jefe y Sub Jefe de Base van directo a la Mesa, al evento del link.
-- Para ellos, la pantalla de registro ya no recuerda el último evento.
-- El Jefe de Guardia puede registrarse, y tiene un botón "Ir a la Mesa de Comando".
-- Si una autoridad quiere participar, usa el botón Sumarme de la Mesa.
-- Versión de la app etac-v27.
+- El link de registro lleva directo a la Mesa a Director, Sub Director, Jefe y Sub Jefe de Base.
+- Áreas quemadas de IDECOR: ahora se elige el año, de 2021 a 2026.
+- Modo "Un año" con los colores de IDECOR, y modo "Varios años" con un color por año.
+- Las referencias de IDECOR se ven en tarjeta clara, con letra oscura y más grande.
+- IDECOR no publica 2020 como capa; queda el aviso en la app.
+- Versión de la app etac-v28.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.

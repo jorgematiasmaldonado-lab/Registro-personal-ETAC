@@ -73,6 +73,7 @@ Pestaña **Equipamiento** del evento:
 Al **cerrar el evento** la app descarga un archivo de respaldo (JSON con todo el evento) y el Excel, y guarda una **copia fija en Firebase** que nadie puede modificar (sólo el Administrador la puede borrar). En eventos cerrados está el botón **Descargar respaldo**.
 
 ## Capas oficiales de IDECOR
+- **Áreas quemadas por año (IDECOR):** botón "Áreas quemadas" con dos modos: **Un año** (2021 a 2026, con los colores originales de IDECOR) o **Varios años** (se tildan varios y cada año se pinta de un color distinto, con su referencia). Las referencias se muestran en tarjeta clara para que se lean bien. IDECOR no publica 2020 como capa.
 En el **Mapa**: Riesgo local de incendio, Zonificación de riesgo de incendio (cuarteles), Amenaza y Áreas quemadas 2026, servidas por IDECOR (WMS `idecor-ws.mapascordoba.gob.ar`), con leyenda y transparencia. En eventos de incendio el riesgo local se prende solo. Enlace al índice FWI del día. Necesita internet.
 
 ## Pantalla grande
