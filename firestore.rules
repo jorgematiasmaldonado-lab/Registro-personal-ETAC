@@ -19,6 +19,8 @@ service cloud.firestore {
     function esResponsable(d) { return isStaff() && d.get('responsableUid', '') == request.auth.uid; }
     // Jefe o Sub Jefe de Base de otra jurisdicción que abrió el evento en apoyo: lo maneja hasta el cierre
     function esJefeBase() { return isStaff() && perfil().rol in ['jefe_base', 'subjefe_base']; }
+    // Datos de salud del padrón: los carga el Jefe o Sub Jefe de esa base, o la Dirección
+    function puedeSalud(b) { return isGlobal() || (esJefeBase() && perfil().baseId == b); }
     function esApoyo(d) { return isStaff() && d.get('apoyoUid', '') == request.auth.uid; }
 
     match /usuarios/{uid} {
@@ -58,6 +60,20 @@ service cloud.firestore {
 
     // Móviles de cada base (el efectivo los ve para elegir en qué vino)
     // Equipamiento disponible por base (chalecos, bolsas de rescate, DEA…)
+    // Grupo y factor y alergias (nómina de despliegue): sólo la Mesa los ve; nunca en el padrón público
+    match /padronSalud/{pid} {
+      allow read: if isStaff();
+      allow create: if puedeSalud(request.resource.data.baseId)
+        && request.resource.data.keys().hasOnly(['gs', 'alergias', 'baseId', 'por', 'act'])
+        && request.resource.data.gs is string && request.resource.data.gs.size() <= 4
+        && request.resource.data.alergias is string && request.resource.data.alergias.size() <= 120;
+      allow update: if puedeSalud(resource.data.baseId) && puedeSalud(request.resource.data.baseId)
+        && request.resource.data.keys().hasOnly(['gs', 'alergias', 'baseId', 'por', 'act'])
+        && request.resource.data.gs is string && request.resource.data.gs.size() <= 4
+        && request.resource.data.alergias is string && request.resource.data.alergias.size() <= 120;
+      allow delete: if puedeSalud(resource.data.baseId);
+    }
+
     match /equipos/{baseId} {
       allow read: if isStaff();
       allow write: if miBase(baseId);
@@ -105,6 +121,11 @@ service cloud.firestore {
           && request.resource.data.detalle is string && request.resource.data.detalle.size() <= 60
           && exists(/databases/$(database)/documents/eventos/$(eid)/registros/$(request.resource.data.pid)));
         allow update, delete: if isStaff();
+      }
+
+      // Nóminas para autoridades (despliegues): llevan DNI y datos de salud, sólo la Mesa del evento
+      match /nominas/{nid} {
+        allow read, write: if isStaff() && (miBase(evento(eid).baseId) || evento(eid).get('responsableUid', '') == request.auth.uid || evento(eid).get('apoyoUid', '') == request.auth.uid);
       }
 
       // Respaldo fijo al cerrar: nadie lo modifica; sólo el Administrador lo puede borrar

@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 22/12/2026
+**Última actualización:** 23/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,12 +14,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- El link de registro lleva directo a la Mesa a Director, Sub Director, Jefe y Sub Jefe de Base.
-- Áreas quemadas de IDECOR: ahora se elige el año, de 2021 a 2026.
-- Modo "Un año" con los colores de IDECOR, y modo "Varios años" con un color por año.
-- Las referencias de IDECOR se ven en tarjeta clara, con letra oscura y más grande.
-- IDECOR no publica 2020 como capa; queda el aviso en la app.
-- Versión de la app etac-v28.
+- Nueva nómina para autoridades en los despliegues, igual al modelo oficial con membrete.
+- Se arma una nómina por relevo: la salida y cada recambio, y queda guardada en el evento.
+- El padrón suma grupo y factor y alergias. Los carga el jefe o sub jefe de cada base.
+- Esos datos se guardan aparte y sólo los ve la Mesa.
+- Los móviles suman el campo modelo. Los kilómetros son opcionales en cada nómina.
+- Versión de la app etac-v29.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -64,8 +64,13 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Etapa 2: modo pantalla grande.
 - [ ] Publicar las reglas nuevas (etapa 2 y eventos en apoyo).
 - [ ] Probar las capas de IDECOR y la pantalla grande con internet real.
+- [x] Nómina para autoridades por relevo en los despliegues.
+- [ ] Publicar las reglas nuevas de la nómina (datos de salud y nóminas).
+- [ ] Cargar grupo y factor, alergias y modelo de móviles en cada base.
+- [ ] Revisar la nómina impresa con una impresora real y en Windows.
 
 ## Problemas conocidos
+- Hasta publicar las reglas nuevas, la nómina y los datos de salud del padrón dan error de permisos.
 - Algunos iPhone que ya usaron la app en otro operativo ven "No tenés permiso" al abrir el QR (cámara o WhatsApp). Probable sesión anónima vieja que no se renueva. Solución temporal: borrar los datos de github.io en Safari o abrir el link en Chrome.
 - Hasta publicar las reglas nuevas, el equipamiento, la copia del respaldo y abrir eventos en apoyo dan error de permisos.
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.

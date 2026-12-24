@@ -79,6 +79,18 @@ export const deletePrevisto = id => deleteDoc(doc(fs, 'previstos', id));
 
 /* ---------- padrón ---------- */
 export const watchPadron = (cb, onErr) => onSnapshot(collection(fs, 'padron'), s => cb(lista(s)), logErr(onErr));
+// Datos de salud del padrón (grupo y factor, alergias): colección aparte que sólo ve la Mesa
+export const watchPadronSalud = (cb, onErr) => onSnapshot(collection(fs, 'padronSalud'), s => cb(Object.fromEntries(s.docs.map(d => [d.id, d.data()]))), logErr(onErr));
+const datosSalud = (x, por) => ({ gs: String(x.gs || '').slice(0, 4), alergias: String(x.alergias || '').slice(0, 120), baseId: x.baseId, por: por || '', act: serverTimestamp() });
+export const saveSalud = (pid, x, por) => setDoc(doc(fs, 'padronSalud', pid), datosSalud(x, por));
+export async function importarSalud(lista_, por) {
+  for (let i = 0; i < lista_.length; i += 400) {
+    const b = writeBatch(fs);
+    lista_.slice(i, i + 400).forEach(x => b.set(doc(fs, 'padronSalud', x.id), datosSalud(x, por)));
+    await b.commit();
+  }
+}
+export const deleteSalud = pid => deleteDoc(doc(fs, 'padronSalud', pid));
 export const watchPadronDni = (cb, onErr) => onSnapshot(collection(fs, 'padronDni'), s => { const m = {}; s.docs.forEach(d => m[d.id] = d.data().dni); cb(m); }, logErr(onErr));
 
 // Copia liviana en UN documento: el celular del efectivo lee 1 documento en vez de cientos
@@ -150,7 +162,7 @@ export const setWhatsappEvento = (id, whatsapp) => updateDoc(doc(fs, 'eventos', 
 // Borra el evento con todos sus registros, reportes y asignaciones (sólo Administrador)
 export async function borrarEvento(eid, progreso) {
   let total = 0;
-  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia', 'sinPadron', 'capas', 'ingresos', 'equipo', 'respaldos']) {
+  for (const sub of ['registros', 'reportes', 'asignaciones', 'movilEstado', 'bitacora', 'estadia', 'sinPadron', 'capas', 'ingresos', 'equipo', 'respaldos', 'nominas']) {
     const snap = await getDocs(collection(fs, 'eventos', eid, sub));
     for (let i = 0; i < snap.docs.length; i += 400) {
       const b = writeBatch(fs);
@@ -251,14 +263,14 @@ export const actualizarReporte = (eid, rid, data) => updateDoc(doc(fs, 'eventos'
 /* ---------- móviles (padrón por base) ---------- */
 export const watchMoviles = (cb, onErr) => onSnapshot(collection(fs, 'moviles'), s => cb(lista(s)), logErr(onErr));
 export async function saveMovil(m) {
-  const data = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' };
+  const data = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', modelo: m.modelo || '', estado: m.estado || 'en_servicio' };
   if (m.id) { await updateDoc(doc(fs, 'moviles', m.id), data); return m.id; }
   const ref = doc(collection(fs, 'moviles')); await setDoc(ref, data); return ref.id;
 }
 export const deleteMovil = id => deleteDoc(doc(fs, 'moviles', id));
 export async function importarMoviles(lista_) {
   const b = writeBatch(fs);
-  lista_.forEach(m => b.set(m.id ? doc(fs, 'moviles', m.id) : doc(collection(fs, 'moviles')), { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' }));
+  lista_.forEach(m => b.set(m.id ? doc(fs, 'moviles', m.id) : doc(collection(fs, 'moviles')), { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', modelo: m.modelo || '', estado: m.estado || 'en_servicio' }));
   await b.commit();
 }
 /* estado de cada móvil dentro de un evento (operativo / fuera de servicio / en base) */
@@ -310,4 +322,12 @@ export async function declararEquipo(eid, ef, lista) {
 export const updEquipo = (eid, id, data) => updateDoc(doc(fs, 'eventos', eid, 'equipo', id), data);
 export const borrarEquipo = (eid, id) => deleteDoc(doc(fs, 'eventos', eid, 'equipo', id));
 /* ---------- respaldo fijo al cerrar ---------- */
+/* ---------- nóminas para autoridades (despliegues, una por relevo) ---------- */
+export const watchNominas = (eid, cb, onErr) => onSnapshot(collection(fs, 'eventos', eid, 'nominas'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data(), creado: fecha(d.data().creado), act: fecha(d.data().act) }))), logErr(onErr));
+export async function saveNomina(eid, n, por) {
+  const { id, creado, act, ...datos } = n;
+  if (id) { await updateDoc(doc(fs, 'eventos', eid, 'nominas', id), { ...datos, por: por || '', act: serverTimestamp() }); return id; }
+  const ref = doc(collection(fs, 'eventos', eid, 'nominas')); await setDoc(ref, { ...datos, por: por || '', creado: serverTimestamp(), act: serverTimestamp() }); return ref.id;
+}
+export const borrarNomina = (eid, id) => deleteDoc(doc(fs, 'eventos', eid, 'nominas', id));
 export const addRespaldo = (eid, json, por) => setDoc(doc(collection(fs, 'eventos', eid, 'respaldos')), { json, tam: json.length, por: por || '', hora: serverTimestamp() });

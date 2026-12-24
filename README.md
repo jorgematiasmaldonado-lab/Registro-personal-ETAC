@@ -150,6 +150,14 @@ Para cuando ETAC viaja varios días a otra provincia con personal de todas las b
 - **Parte diario:** quiénes estaban en el lugar ese día, quiénes salieron o regresaron, novedades de la bitácora y reportes.
 - Al cerrar, los que seguían allá quedan con regreso ese día. El informe ejecutivo trae los relevos, el conductor de cada móvil y los días de cada efectivo. En las estadísticas los despliegues se cuentan aparte, con los días de cada efectivo.
 
+## Nómina para autoridades (despliegues)
+- En los despliegues, el botón **Nómina para autoridades** arma el documento oficial que se eleva cuando ETAC va a otra provincia, igual al modelo, con el membrete del Ministerio de Seguridad.
+- **Una nómina por relevo:** la salida y cada recambio. La app propone al personal de ese relevo y a los móviles de sus dotaciones; se tilda o destilda a quien corresponda. Cada nómina queda guardada en el evento para volver a descargarla.
+- **Encabezado:** fecha, incidente, lugar, a cargo y teléfono. Mail, teléfono y firma son de quien va a cargo de ese contingente y la app los recuerda en el dispositivo.
+- **Personal:** apellido y nombre, DNI, grupo y factor, y alergias. **Móviles:** interno, dominio, modelo, kilómetros (opcional) y base.
+- **Grupo y factor y alergias** se cargan en el padrón (también por Excel, columnas "Grupo y factor" y "Alergias"). Los carga el Jefe o Sub Jefe de cada base, o la Dirección. Se guardan aparte, en una colección que **sólo ve la Mesa**: nunca van al padrón público ni al registro.
+- El informe ejecutivo de siempre no cambia.
+
 ## Informe ejecutivo
 Cada operativo tiene un botón **Informe ejecutivo**: documento A4 en azul con los logos, dirigido al Director, Sub Director, un Jefe de Cuartel de Bomberos o a quien corresponda. Trae resumen redactado, indicadores, personal por base y guardia, móviles y dotaciones, sectores, reportes destacados, cronología, observaciones, firmas y anexo opcional con el listado del personal. Se imprime o se guarda como PDF.
 

@@ -33,6 +33,8 @@ async function sembrar() {
     const guardia = GUARDIAS[k % 3];
     s.padron[id] = { nombre, nombreBusq: norm(nombre), baseId: s.bases[bi].id, guardia, cargo: k < 3 ? 'JEFE DE GUARDIA' : pick(cargos), dniFin: dni.slice(-3), activo: true };
     s.padronDni[id] = dni;
+    // datos de salud ficticios (a algunos les falta, para probar el aviso)
+    if (rnd() < .8) (s.padronSalud = s.padronSalud || {})[id] = { gs: pick(['0+', '0+', 'A+', 'A+', 'B+', '0-', 'AB+', 'A-']), alergias: rnd() < .12 ? pick(['Penicilina', 'Amoxicilina - Penicilina', 'Picadura de abeja']) : 'NO', baseId: s.bases[bi].id };
   }
   // persona fija para probar: PÉREZ JUAN CARLOS · DNI 30418456
   const idj = await personaId('30418456');
@@ -179,6 +181,11 @@ export const watchPadron = cb => sub(() => cb(Object.entries(S.padron).map(([id,
 export const watchPadronPublico = (cb, onErr) => watchPadron(cb, onErr);
 export async function reconstruirPublico() {}
 export const watchPadronDni = cb => sub(() => cb({ ...S.padronDni }));
+export const watchPadronSalud = cb => sub(() => cb({ ...(S.padronSalud || {}) }));
+const datosSalud = (x, por) => ({ gs: String(x.gs || '').slice(0, 4), alergias: String(x.alergias || '').slice(0, 120), baseId: x.baseId, por: por || '', act: Date.now() });
+export async function saveSalud(pid, x, por) { S.padronSalud = S.padronSalud || {}; S.padronSalud[pid] = datosSalud(x, por); cambio(); }
+export async function importarSalud(l, por) { S.padronSalud = S.padronSalud || {}; l.forEach(x => S.padronSalud[x.id] = datosSalud(x, por)); cambio(); }
+export async function deleteSalud(pid) { if (S.padronSalud) delete S.padronSalud[pid]; cambio(); }
 const datos = (p, dni) => ({ nombre: p.nombre, nombreBusq: norm(p.nombre), baseId: p.baseId, guardia: p.guardia || '', cargo: p.cargo || '', dniFin: dni.slice(-3), activo: true });
 export async function savePersona(p, idAnterior) {
   const dni = soloDigitos(p.dni); const id = await personaId(dni);
@@ -280,9 +287,9 @@ export async function simularReporte(eid) {
 
 /* ---------- móviles ---------- */
 export const watchMoviles = cb => sub(() => cb(Object.entries(S.moviles || {}).map(([id, m]) => ({ id, ...m }))));
-export async function saveMovil(m) { S.moviles = S.moviles || {}; const id = m.id || 'm' + uid(); S.moviles[id] = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' }; cambio(); return id; }
+export async function saveMovil(m) { S.moviles = S.moviles || {}; const id = m.id || 'm' + uid(); S.moviles[id] = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', modelo: m.modelo || '', estado: m.estado || 'en_servicio' }; cambio(); return id; }
 export async function deleteMovil(id) { delete S.moviles[id]; cambio(); }
-export async function importarMoviles(l) { S.moviles = S.moviles || {}; l.forEach(m => { S.moviles[m.id || 'm' + uid()] = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', estado: m.estado || 'en_servicio' }; }); cambio(); }
+export async function importarMoviles(l) { S.moviles = S.moviles || {}; l.forEach(m => { S.moviles[m.id || 'm' + uid()] = { nombre: m.nombre, baseId: m.baseId, tipo: m.tipo || '', patente: m.patente || '', modelo: m.modelo || '', estado: m.estado || 'en_servicio' }; }); cambio(); }
 export const watchMovilEstado = (eid, cb) => sub(() => cb({ ...((S.movilEstado || {})[eid] || {}) }));
 export async function setMovilEstado(eid, mid, estado, por) { S.movilEstado = S.movilEstado || {}; const m = (S.movilEstado[eid] = S.movilEstado[eid] || {}); m[mid] = { ...(m[mid] || {}), estado, por: por || '', hora: new Date().toISOString() }; cambio(); }
 export async function setMovilesMesa(eid, cambios, por) { await demora(); S.movilEstado = S.movilEstado || {}; const m = (S.movilEstado[eid] = S.movilEstado[eid] || {}); cambios.forEach(c => { m[c.mid] = { ...(m[c.mid] || {}), ...JSON.parse(JSON.stringify(c.data)), por: por || '', hora: new Date().toISOString() }; }); cambio(); }
@@ -321,4 +328,10 @@ export async function addEquipo(eid, lista, por) { await demora(); const m = eqD
 export async function declararEquipo(eid, ef, lista) { await demora(); const m = eqDe(eid); lista.forEach(x => { m['q' + uid()] = { pid: ef.pid, efNombre: ef.nombre, baseId: ef.baseId || '', tipo: x.tipo, detalle: x.detalle || '', estado: 'declarado', hora: Date.now() }; }); cambio(); return 'ok'; }
 export async function updEquipo(eid, id, data) { const m = eqDe(eid); if (m[id]) Object.assign(m[id], data); cambio(); }
 export async function borrarEquipo(eid, id) { delete eqDe(eid)[id]; cambio(); }
+export const watchNominas = (eid, cb) => sub(() => cb(Object.entries((S.nominas || {})[eid] || {}).map(([id, n]) => ({ id, ...n, creado: n.creado ? new Date(n.creado) : null, act: n.act ? new Date(n.act) : null }))));
+export async function saveNomina(eid, n, por) {
+  const { id, creado, act, ...datos } = n; S.nominas = S.nominas || {}; const l = S.nominas[eid] = S.nominas[eid] || {};
+  const k = id || 'n' + uid(); l[k] = { ...(l[k] || {}), ...datos, por: por || '', creado: l[k]?.creado || Date.now(), act: Date.now() }; cambio(); return k;
+}
+export async function borrarNomina(eid, id) { if (S.nominas?.[eid]) delete S.nominas[eid][id]; cambio(); }
 export async function addRespaldo(eid, json, por) { S.respaldos = S.respaldos || {}; (S.respaldos[eid] = S.respaldos[eid] || []).push({ tam: json.length, por, hora: Date.now() }); cambio(); }
