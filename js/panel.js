@@ -308,7 +308,7 @@ function modalCitacion(ev) {
 // Cualquier efectivo de ETAC que designe la Dirección; si tiene usuario, lo maneja desde la app
 const ROLES_A_CARGO = ['director', 'subdirector', 'jefe_base', 'subjefe_base'];
 // Pueden pasar a la app de campo para enviar reportes como un efectivo
-const ROLES_CAMPO = [...ROLES_A_CARGO, 'jefe_guardia'];
+const ROLES_CAMPO = [...ROLES_A_CARGO, 'jefe_guardia', 'admin'];
 const autoridades = () => st.usuarios.filter(u => u.activo !== false && ROLES_A_CARGO.includes(u.rol)).sort((a, b) => ROLES_A_CARGO.indexOf(a.rol) - ROLES_A_CARGO.indexOf(b.rol) || (a.nombre || '').localeCompare(b.nombre || ''));
 const etiquetaAut = u => `${u.nombre || u.email} — ${rolNombre(u.rol)}${u.baseId ? ' ' + baseNombre(u.baseId) : ''}`;
 function campoResponsable(ev) {

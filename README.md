@@ -143,7 +143,7 @@ Al asignar sector o tarea, la Mesa puede marcar un **punto en el mapa** (tocando
 - Al dar salida se puede elegir **en qué móvil se retiran**. El informe ejecutivo suma la tabla de tramos de los móviles.
 
 ## Modo campo (autoridades)
-- En la Mesa, **📱 Modo campo** (Director, Sub Director, Jefe y Sub Jefe de Base, Jefe de Guardia) abre la pantalla del efectivo con su nombre para enviar reportes, ver su sector y declarar equipo. Si no estaba sumado al operativo, primero se suma.
+- En la Mesa, **📱 Modo campo** (Administrador, Director, Sub Director, Jefe y Sub Jefe de Base, Jefe de Guardia) abre la pantalla del efectivo con su nombre para enviar reportes, ver su sector y declarar equipo. Si no estaba sumado al operativo, primero se suma.
 - El botón **← Volver a la Mesa** queda siempre visible. Sus reportes llegan a la Mesa con su cargo.
 
 ## Bitácora

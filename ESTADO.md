@@ -18,8 +18,8 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - Cada móvil guarda sus tramos: ida y siguientes, con hora, chofer, dotación y kilómetros opcionales.
 - El informe ejecutivo muestra los tramos de los móviles.
 - Al dar salida se puede elegir en qué móvil se retiran.
-- Modo campo: las autoridades pueden pasar a la pantalla del efectivo y enviar reportes.
-- Versión de la app etac-v30.
+- Modo campo: las autoridades y el Administrador pueden pasar a la pantalla del efectivo y enviar reportes.
+- Versión de la app etac-v31.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
