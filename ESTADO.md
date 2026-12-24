@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 23/12/2026
+**Última actualización:** 24/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,12 +14,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Nueva nómina para autoridades en los despliegues, igual al modelo oficial con membrete.
-- Se arma una nómina por relevo: la salida y cada recambio, y queda guardada en el evento.
-- El padrón suma grupo y factor y alergias. Los carga el jefe o sub jefe de cada base.
-- Esos datos se guardan aparte y sólo los ve la Mesa.
-- Los móviles suman el campo modelo. Los kilómetros son opcionales en cada nómina.
-- Versión de la app etac-v29.
+- Recambio de dotación: los móviles pueden intercambiar personal en el lugar.
+- Cada móvil guarda sus tramos: ida y siguientes, con hora, chofer, dotación y kilómetros opcionales.
+- El informe ejecutivo muestra los tramos de los móviles.
+- Al dar salida se puede elegir en qué móvil se retiran.
+- Modo campo: las autoridades pueden pasar a la pantalla del efectivo y enviar reportes.
+- Versión de la app etac-v30.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -68,6 +68,9 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [ ] Publicar las reglas nuevas de la nómina (datos de salud y nóminas).
 - [ ] Cargar grupo y factor, alergias y modelo de móviles en cada base.
 - [ ] Revisar la nómina impresa con una impresora real y en Windows.
+- [x] Recambio de dotación de móviles con tramos.
+- [x] Modo campo para autoridades.
+- [ ] Probar un recambio de móviles real en un operativo.
 
 ## Problemas conocidos
 - Hasta publicar las reglas nuevas, la nómina y los datos de salud del padrón dan error de permisos.

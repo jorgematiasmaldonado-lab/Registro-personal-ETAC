@@ -136,6 +136,16 @@ Al asignar sector o tarea, la Mesa puede marcar un **punto en el mapa** (tocando
 - Al registrarse, el efectivo marca a su dotación y después elige **en qué móvil vinieron** y **quién maneja**. Los móviles fuera de servicio aparecen pero no se pueden elegir. También existe “vehículo particular / por mis medios”.
 - En el panel, la tarjeta **Móviles y dotaciones** muestra cada móvil con su chofer y cuántos vinieron. Tocando un móvil se cambia su estado en el operativo (operativo, fuera de servicio, volvió a base) o se **asigna un sector a toda la dotación**.
 
+## Recambio de dotación (móviles que intercambian personal)
+- En la tarjeta de cada móvil, **Recambio de dotación**: se marcan los efectivos que se van en ese móvil y su chofer. Pueden **seguir en el operativo** o recibir **salida** a la hora del recambio.
+- Los que estaban en el móvil pasan a otro móvil (por ejemplo, el que queda en el lugar), quedan sin móvil o siguen en el mismo.
+- Cada móvil guarda sus **tramos** (ida, tramo 2…): hora, chofer, dotación y **kilómetros opcionales**, que se pueden completar después. "Volvió a base" cierra el tramo en curso.
+- Al dar salida se puede elegir **en qué móvil se retiran**. El informe ejecutivo suma la tabla de tramos de los móviles.
+
+## Modo campo (autoridades)
+- En la Mesa, **📱 Modo campo** (Director, Sub Director, Jefe y Sub Jefe de Base, Jefe de Guardia) abre la pantalla del efectivo con su nombre para enviar reportes, ver su sector y declarar equipo. Si no estaba sumado al operativo, primero se suma.
+- El botón **← Volver a la Mesa** queda siempre visible. Sus reportes llegan a la Mesa con su cargo.
+
 ## Bitácora
 Debajo del panel hay una bitácora con la cronología del evento: apertura, llegadas, reportes, respuestas, asignaciones, cambios de estado de móviles y notas escritas por la Mesa. Se **contrae** con un botón (muestra sólo las 3 últimas) y se puede filtrar. Sale en el Excel y en el informe ejecutivo.
 

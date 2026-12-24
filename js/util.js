@@ -297,6 +297,8 @@ export function aplicarMoviles(regs, movEst = {}) {
   Object.entries(movEst).forEach(([mid, m]) => { if (m && 'chofer' in m) choferDe[mid] = m.chofer || ''; });
   return regs.map(r => {
     const mid = asig[r.id];
+    // La Mesa lo dejó sin móvil (por ejemplo, en un recambio de dotación)
+    if (mid === '-') return { ...r, movilId: '', movilNombre: '', movilTipo: '', chofer: false };
     if (mid) { const m = movEst[mid]; return { ...r, movilId: mid, movilNombre: m.nombre || r.movilNombre || 'Móvil', movilTipo: m.tipo || r.movilTipo || '', chofer: (choferDe[mid] || '') === r.id, movilMesa: true }; }
     if (r.movilId && r.movilId in choferDe) return { ...r, chofer: choferDe[r.movilId] === r.id };
     return r;
@@ -333,3 +335,21 @@ export function conIngresos(estadia, ingresos) {
   return out;
 }
 export const fmtHoras = h => String(Math.round(h * 10) / 10).replace('.', ',');
+
+/* ---------- Tramos de cada móvil (recambio de dotación en el lugar) ----------
+   movEst[mid].tramos = [{ ini, fin, dot: [pid], chofer, kmIni, kmFin }]
+   El primer tramo (la ida) se arma con la dotación que tenía el móvil antes del primer cambio. */
+export const dotacionDe = (regsRaw, movEst, mid) => aplicarMoviles(regsRaw, movEst).filter(r => r.movilId === mid);
+export function tramosDe(mid, movEst, regsRaw) {
+  const t = (movEst?.[mid]?.tramos || []).map(x => ({ ...x }));
+  if (t.length) return t;
+  const d = dotacionDe(regsRaw, movEst, mid); if (!d.length) return [];
+  return [{ ini: Math.min(...d.map(r => +r.hora || Date.now())), fin: null, dot: d.map(r => r.id), chofer: d.find(r => r.chofer)?.id || '', implicito: true }];
+}
+// Cierra el tramo abierto y abre otro con la dotación nueva (si queda alguien)
+export function nuevoTramo(tramos, hora, dotNueva, choferNuevo, km) {
+  const t = tramos.map(x => ({ ...x })); const ult = t.at(-1);
+  if (ult && !ult.fin) { ult.fin = hora; if (km) ult.kmFin = km; delete ult.implicito; }
+  if (dotNueva.length) t.push({ ini: hora, fin: null, dot: dotNueva, chofer: choferNuevo || '', ...(km ? { kmIni: km } : {}) });
+  return t;
+}

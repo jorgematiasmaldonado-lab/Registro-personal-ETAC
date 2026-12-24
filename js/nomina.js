@@ -50,7 +50,7 @@ export function modalNominas(c, ev, datos) {
 /* =========================================================
    FORMULARIO: ARMAR O EDITAR UNA NÓMINA
    ========================================================= */
-function formNomina(c, ev, { regs, est }, previa) {
+function formNomina(c, ev, { regs, est, movEst = {} }, previa) {
   const { st, db, baseNombre, puedeSalud } = c;
   const relevo = previa.relevo || 1;
   const salud = st.salud || {};
@@ -63,7 +63,7 @@ function formNomina(c, ev, { regs, est }, previa) {
   (previa.personal || []).forEach(p => { if (!filas.some(f => f.pid === p.pid)) filas.push({ ...p }); });
   const sel = new Set(previa.id ? (previa.personal || []).map(p => p.pid) : todos.filter(r => relevoDe(r, ev) === relevo || r.id === resp).map(r => r.id));
   // Móviles: los de las dotaciones del personal tildado, con datos del padrón de móviles
-  const movDe = id => { const mv = st.mmap?.[id] || {}; const r = regs.find(x => x.movilId === id); return { mid: id, interno: (mv.nombre || r?.movilNombre || '').replace(/^Móvil\s*/i, ''), dominio: mv.patente || '', modelo: mv.modelo || '', km: '', base: baseNombre(mv.baseId || r?.baseId) }; };
+  const movDe = id => { const mv = st.mmap?.[id] || {}; const r = regs.find(x => x.movilId === id); const tr = (movEst[id]?.tramos || []).filter(t => t.ini <= (Date.parse(previa.fecha || '') || Infinity) + 86400000); const kmT = (tr.at(-1) || movEst[id]?.tramos?.[0])?.kmIni || ''; return { mid: id, interno: (mv.nombre || r?.movilNombre || '').replace(/^Móvil\s*/i, ''), dominio: mv.patente || '', modelo: mv.modelo || '', km: kmT, base: baseNombre(mv.baseId || r?.baseId) }; };
   const movGuard = Object.fromEntries((previa.moviles || []).map(x => [x.mid, x]));
   const idsMov = [...new Set(regs.map(r => r.movilId).filter(id => id && id !== '-'))];
   const movs = idsMov.map(id => ({ ...movDe(id), ...(movGuard[id] || {}) }));

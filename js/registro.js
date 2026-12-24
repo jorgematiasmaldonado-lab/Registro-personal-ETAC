@@ -14,6 +14,11 @@ const eid = eidLink || localStorage.getItem(ULT_KEY) || '';
 if (eidLink) localStorage.setItem(ULT_KEY, eidLink);
 const app = $('#app');
 const YO_KEY = 'etac_yo';
+// Modo campo: una autoridad de la Mesa entra a la pantalla del efectivo para enviar reportes
+const PARAMS = new URLSearchParams(location.search);
+const CAMPO = PARAMS.get('campo') === '1';
+const CAMPO_YO = PARAMS.get('yo') || '';
+let modoCampo = false;
 /* ---------- efectivos que no figuran en el padrón ---------- */
 // Se guardan en este celular sin DNI (el DNI sólo viaja a la Mesa al registrarse)
 const SP_KEY = 'etac_sin_padron';
@@ -610,6 +615,8 @@ function pedirGps(silencioso = false) {
 function render() {
   if (!eid) return pantallaCodigo();
   if (!listo()) return;
+  // Modo campo: entra directo con la persona de la autoridad (ya registrada en el evento)
+  if (modoCampo && CAMPO_YO && !st.campoListo && st.pmap[CAMPO_YO] && st.regs[CAMPO_YO]) { st.campoListo = true; try { localStorage.setItem(YO_KEY, CAMPO_YO); } catch {} return setYo(CAMPO_YO); }
   if (st.ev === null) { if (!eidLink) localStorage.removeItem(ULT_KEY); return pantallaCodigo('No encontramos ese evento. Pedile el QR o el código al jefe a cargo.'); }
   if (!abierto() && !['listo', 'mio'].includes(st.paso)) {
     if (st.yo && st.regs[st.yo.id]) { st.paso = 'mio'; }
@@ -748,7 +755,7 @@ function enlaceMesa() {
   if (document.getElementById('irMesa')) return;
   const a = document.createElement('a');
   a.id = 'irMesa'; a.href = eid ? `index.html#/evento/${encodeURIComponent(eid)}` : 'index.html';
-  a.textContent = 'Ir a la Mesa de Comando →';
+  a.textContent = modoCampo ? '← Volver a la Mesa' : 'Ir a la Mesa de Comando →';
   a.style.cssText = 'position:fixed;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:50;background:#1d4ed8;color:#fff;font-weight:700;font-size:13px;padding:8px 12px;border-radius:999px;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.4)';
   document.body.appendChild(a);
 }
@@ -757,7 +764,8 @@ async function iniciar() {
   const mesa = await perfilMesa();
   if (mesa) {
     localStorage.removeItem(ULT_KEY);   // no recordar el evento para usuarios de la Mesa
-    if (ROLES_MESA.includes(mesa.rol)) { location.replace(eid ? `index.html#/evento/${encodeURIComponent(eid)}` : 'index.html'); return; }
+    modoCampo = CAMPO && !!eid;
+    if (ROLES_MESA.includes(mesa.rol) && !modoCampo) { location.replace(eid ? `index.html#/evento/${encodeURIComponent(eid)}` : 'index.html'); return; }
     enlaceMesa();   // Jefe de Guardia: puede registrarse, con salida a la Mesa siempre visible
   }
   if (!eid) return render();

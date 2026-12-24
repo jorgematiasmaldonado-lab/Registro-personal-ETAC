@@ -10,6 +10,7 @@ import {
   SECTORES_NUM, SUBSECTORES, PARTES_INCENDIO, CARDINALES, TAREAS, etiquetaSector, colorTexto,
   BASE_ETAC, BASE_EXT, etiquetaInst, aplicarMoviles, leerCoordenadas, fmtCoord, linkMapa, diasEntre, fmtDia, periodosDe, enDespliegue, diasDe, relevoDe,
   turnosDe, presente, horasDe, conSalidas, conIngresos, fmtHoras, puedeReingresar, faltaSalida, salidaSugerida,
+  tramosDe, nuevoTramo,
 } from './util.js';
 import { resumenEvento } from './resumen.js';
 import * as informes from './informes.js';
@@ -306,6 +307,8 @@ function modalCitacion(ev) {
 /* ---------- responsable a cargo de un despliegue ---------- */
 // Cualquier efectivo de ETAC que designe la Dirección; si tiene usuario, lo maneja desde la app
 const ROLES_A_CARGO = ['director', 'subdirector', 'jefe_base', 'subjefe_base'];
+// Pueden pasar a la app de campo para enviar reportes como un efectivo
+const ROLES_CAMPO = [...ROLES_A_CARGO, 'jefe_guardia'];
 const autoridades = () => st.usuarios.filter(u => u.activo !== false && ROLES_A_CARGO.includes(u.rol)).sort((a, b) => ROLES_A_CARGO.indexOf(a.rol) - ROLES_A_CARGO.indexOf(b.rol) || (a.nombre || '').localeCompare(b.nombre || ''));
 const etiquetaAut = u => `${u.nombre || u.email} — ${rolNombre(u.rol)}${u.baseId ? ' ' + baseNombre(u.baseId) : ''}`;
 function campoResponsable(ev) {
@@ -335,6 +338,9 @@ function leerResponsable(el) {
    ========================================================= */
 function vistaPanel(root, eid) {
   let regsRaw = [];
+  let repsRaw = [];
+  // Reportes de autoridades en modo campo: se muestran con su cargo
+  const conCargo = l => l.map(x => { const g = regsRaw.find(y => y.id === x.autorId); return g?.cargo && !String(x.autorNombre || '').startsWith(g.cargo) ? { ...x, autorNombre: `${g.cargo} · ${x.autorNombre}` } : x; });
   let ev = undefined, regs = [], reps = [], asig = {}, movEst = {}, bita = [], primera = true, primeraRep = true, q = '', fb = '', fg = '', fs = '', fm = '', tab = 'personal', frep = 'abiertos';
   let capas = [], capasOcultas = new Set(), capasAbierta = true;
   const claveIdec = `etac_idecor_${eid}`;
@@ -388,7 +394,7 @@ function vistaPanel(root, eid) {
         : `<button class="small mt8 row" style="gap:6px;color:${ev.whatsapp ? '#86efac' : 'var(--m)'}" data-a="wa" ${puede ? '' : 'disabled'}>${ic.msg(15)} ${ev.whatsapp ? 'WhatsApp Mesa: ' + esc(fmtWA(ev.whatsapp)) : 'Sin WhatsApp de Mesa'}${puede ? ' · <u>cambiar</u>' : ''}</button>`}
         ${!cap && !des ? `<button class="small mt8 row wrap" style="gap:6px;text-align:left;color:${(ev.aCargo || []).length ? '#fcd34d' : 'var(--m)'}" data-a="acargo" ${puede ? '' : 'disabled'}>★ ${(ev.aCargo || []).length ? 'A cargo del operativo: <b>' + ev.aCargo.map(x => esc([x.cargo, x.nombre].filter(Boolean).join(' · '))).join(' / ') + '</b>' : 'Sin responsable a cargo indicado'}${puede ? ' · <u>cambiar</u>' : ''}</button>` : ''}</div>
       <div class="row wrap" style="flex:1 1 420px;justify-content:flex-end">
-        ${ab && puedoSumarme() ? `<button class="btn sm" data-a="sumarme" style="background:#854d0e;border-color:#a16207">${ic.plus()} Sumarme</button>` : ''}${ab ? `<button class="btn ghost sm" data-a="qr">${ic.qr()} Mostrar QR</button><button class="btn ghost sm" data-a="manual">${ic.plus()} Registrar efectivo</button>` : ''}
+        ${ab && puedoSumarme() ? `<button class="btn sm" data-a="sumarme" style="background:#854d0e;border-color:#a16207">${ic.plus()} Sumarme</button>` : ''}${ab && ROLES_CAMPO.includes(st.user?.rol) ? `<button class="btn sm" data-a="campo" style="background:#166534;border-color:#15803d" title="Enviar reportes desde el campo como cualquier efectivo">📱 Modo campo</button>` : ''}${ab ? `<button class="btn ghost sm" data-a="qr">${ic.qr()} Mostrar QR</button><button class="btn ghost sm" data-a="manual">${ic.plus()} Registrar efectivo</button>` : ''}
         ${DEMO && ab ? `<button class="btn ghost sm" data-a="simular" style="border-color:#6b4e0a;color:#fcd34d">Simular llegada</button>${cap ? '' : `<button class="btn ghost sm" data-a="simrep" style="border-color:#6b4e0a;color:#fcd34d">Simular reporte</button>`}` : ''}
         ${des && ab && puede ? `<button class="btn sm" data-a="recambio" style="background:#854d0e;border-color:#a16207">⇄ Recambio</button>` : ''}
         ${des ? `<button class="btn ghost sm" data-a="partediario">${ic.print()} Parte diario</button>` : ''}
@@ -572,7 +578,9 @@ function vistaPanel(root, eid) {
       const m = modal(`<h2>${cerrar ? 'Cerrar el evento' : 'Dar salida'}</h2>
         <div class="small muted mt8">${cerrar ? `Hay <b style="color:#fff">${pres.length} presente${pres.length === 1 ? '' : 's'}</b>. Elegí la hora de salida: sus horas se cuentan hasta ahí. Después se cierra el evento.` : uno ? `<b style="color:#fff">${esc(uno.nombre)}</b>` : `${lista.length} efectivos seleccionados`}</div>
         ${uno ? `<div class="card pad mt12 small" style="line-height:1.7">${turnosDe(uno, est).map((t, i) => `Turno ${i + 1}: ${fechaHora(new Date(t.desde))} → ${t.hasta ? fechaHora(new Date(t.hasta)) : '<span style="color:#86efac">presente</span>'}`).join('<br>')}<div class="mt8">Total: <b>${fmtHoras(horasDe(uno, est, (ev.cierre || new Date()).getTime()))} h</b></div></div>` : ''}
+        ${uno && movilesDe(uno.id).length ? `<div class="xs muted mt8">Móviles: ${movilesDe(uno.id).map(x => `${esc(x.nombre)} ${hora(new Date(x.ini))}${x.fin ? '–' + hora(new Date(x.fin)) : ''}`).join(' · ')}</div>` : ''}
         ${pres.length && abierto ? `<label class="field"><span class="label">Hora de salida</span><input class="input" id="shora" type="datetime-local" value="${loc(new Date())}"></label>
+          ${!cerrar ? `<label class="field"><span class="label">Se retira${pres.length > 1 ? 'n' : ''} en <span class="muted2">(opcional)</span></span><select class="input" id="smov"><option value="">${pres.length === 1 ? `El mismo móvil (${esc(pres[0].movilNombre || 'sin móvil')})` : 'El móvil en el que está cada uno'}</option>${dotaciones().filter(d => d.id !== '-').map(d => `<option value="${esc(d.id)}">${esc(d.nombre)}</option>`).join('')}<option value="-">Por sus medios (sin móvil)</option></select></label>` : ''}
           ${(() => { const q = enUso(equipo).filter(x => pres.some(r => r.id === x.pid)); return q.length ? `<div class="card pad mt12 small" style="border-color:#a16207;background:#1c1606"><b style="color:#fcd34d">Tienen equipo sin devolver (${q.length})</b>${porEfectivo(q).slice(0, 6).map(f => `<div class="xs mt8">${esc(f.nombre)}: ${f.items.map(x => esc(txtEq(x))).join(' · ')}</div>`).join('')}<label class="row mt12" style="gap:8px"><input type="checkbox" id="sdev" checked style="width:18px;height:18px"> Registrar la devolución con la salida</label></div>` : ''; })()}
           ${!uno && fuera.length ? `<div class="xs muted">${fuera.length} ya tenía${fuera.length === 1 ? '' : 'n'} salida: no se toca${fuera.length === 1 ? '' : 'n'}.</div>` : ''}
           <div id="serr" class="small mt12" style="color:#f87171"></div>
@@ -598,6 +606,8 @@ function vistaPanel(root, eid) {
         ok.disabled = true; ok.textContent = 'Guardando…';
         try {
           if ($('#sdev', m.el)?.checked) { const q = enUso(equipo).filter(x => pres.some(r => r.id === x.pid)); await devolver(q, hs); if (q.length) log('equipo', `Devolución con la salida: ${q.length} equipos`); }
+          const smov = $('#smov', m.el)?.value;
+          if (smov) { await moverDotaciones([{ pids: pres.map(r => r.id), dest: smov, chofer: smov === '-' ? '' : undefined }], hs); log('movil', `Se retira${pres.length > 1 ? 'n' : ''} en ${nombreMov(smov)}: ${pres.map(r => r.nombre).join(', ')}`); }
           await guardar(pres.map(r => { const t = turnosDe(r, est); t[t.length - 1].hasta = hs; return { pid: r.id, turnos: t }; }),
             `Salida ${fechaHora(new Date(hs))}: ${pres.length === 1 ? pres[0].nombre : pres.length + ' efectivos'}`);
           toast(pres.length === 1 ? 'Salida registrada' : `Salida registrada a ${pres.length} efectivos`); listo = true; m.close(); res(true);
@@ -1016,8 +1026,15 @@ function vistaPanel(root, eid) {
       <div class="grow" style="min-width:240px"><div class="b">¿Participás de este operativo?</div><div class="small muted mt8">Como ${esc(rolNombre(st.user.rol))}, podés sumarte como participante: quedás registrado con tu hora de ingreso, igual que el resto del personal.</div></div>
       <button class="btn sm" data-a="sumarme" style="background:#a16207;border-color:#a16207">${ic.plus()} Sumarme como participante</button><button class="btn ghost sm" data-a="soloVer">Sólo ver</button></div>` : '';
   }
-  function modalSumarme() {
-    const m = modal(`<h2>Sumarme al operativo</h2><div class="small muted mt8">${esc(st.user.nombre || '')} · ${esc(rolNombre(st.user.rol))}</div>
+  // Modo campo: abre la pantalla del efectivo con su nombre; si no está sumado, primero se suma
+  const irCampo = pid => { location.href = `registro.html?e=${encodeURIComponent(eid)}&campo=1&yo=${encodeURIComponent(pid)}`; };
+  async function modoCampo() {
+    if (!miPid) { const d = localStorage.getItem(claveDni()); if (d) miPid = await personaId(d); }
+    if (miPid && regs.some(r => r.id === miPid)) return irCampo(miPid);
+    modalSumarme(irCampo);
+  }
+  function modalSumarme(despues) {
+    const m = modal(`<h2>${despues ? 'Modo campo' : 'Sumarme al operativo'}</h2><div class="small muted mt8">${esc(st.user.nombre || '')} · ${esc(rolNombre(st.user.rol))}</div>${despues ? '<div class="small mt8">Para enviar reportes desde el campo, primero quedás registrado en el operativo.</div>' : ''}
       <div id="smpaso" class="mt16"></div><div id="smerr" class="small mt12" style="color:#f87171"></div>`);
     let persona = null;
     const paso1 = () => {
@@ -1025,7 +1042,7 @@ function vistaPanel(root, eid) {
       $('#smsig', m.el).onclick = async () => {
         const d = soloDigitos($('#smdni', m.el).value); if (d.length < 7 || d.length > 9) return $('#smerr', m.el).textContent = 'Escribí tu DNI completo.';
         const pid = await personaId(d);
-        if (regs.some(r => r.id === pid)) { m.close(); toast('Ya estás registrado en este evento'); return; }
+        if (regs.some(r => r.id === pid)) { try { localStorage.setItem(claveDni(), d); } catch {} miPid = pid; m.close(); if (despues) return despues(pid); toast('Ya estás registrado en este evento'); return; }
         const p = st.pmap[pid];
         persona = p ? { id: p.id, nombre: p.nombre, baseId: p.baseId, baseNombre: baseNombre(p.baseId) }
           : { id: pid, nombre: limpiaNombre(st.user.nombre || 'Autoridad'), baseId: st.user.baseId || 'etac', baseNombre: st.user.baseId ? baseNombre(st.user.baseId) : 'ETAC', sinPadron: true, dni: d };
@@ -1045,7 +1062,7 @@ function vistaPanel(root, eid) {
         const mv = st.mmap[$('#smmov', m.el).value]; const b = $('#smok', m.el); b.disabled = true; b.textContent = 'Registrando…';
         const extra = mv ? { movilId: mv.id, movilNombre: mv.nombre, movilTipo: mv.tipo || '', choferId: $('#smch', m.el).checked ? persona.id : null } : {};
         const [r] = await db.registrar(eid, [persona], { id: 'mesa:' + st.user.uid, nombre: (st.user.nombre || '') + ' (se sumó)' }, extra);
-        if (r.ok) { log('llegada', `Se sumó como participante: ${persona.cargo} · ${persona.nombre}`); m.close(); toast(`Te sumaste al operativo como ${esc(persona.cargo)}`); pintarSumarme(); }
+        if (r.ok) { log('llegada', `Se sumó como participante: ${persona.cargo} · ${persona.nombre}`); m.close(); toast(`Te sumaste al operativo como ${esc(persona.cargo)}`); pintarSumarme(); if (despues) setTimeout(() => despues(persona.id), 600); }
         else { b.disabled = false; b.textContent = 'Sumarme'; $('#smerr', m.el).textContent = r.duplicado ? 'Ya estabas registrado en este evento.' : 'No se pudo registrar. Probá de nuevo.'; }
       };
     };
@@ -1185,6 +1202,121 @@ function vistaPanel(root, eid) {
         <b style="font-size:17px;flex:none" title="Dotación">${x.regs.length}</b></button>`;
     }).join('') : '<div class="muted small">Todavía no llegó ningún móvil.</div>';
   }
+
+  /* ---------- RECAMBIO DE DOTACIÓN (tramos de cada móvil) ---------- */
+  const infoMovil = mid => { const i = st.mmap[mid]; const d = dotaciones().find(x => x.id === mid); return { nombre: movEst[mid]?.nombre || i?.nombre || d?.nombre || 'Móvil', baseId: movEst[mid]?.baseId || i?.baseId || d?.regs[0]?.baseId || '', tipo: movEst[mid]?.tipo || i?.tipo || d?.regs.find(r => r.movilTipo)?.movilTipo || '' }; };
+  const nombreMov = mid => mid === '-' ? 'sin móvil' : infoMovil(mid).nombre;
+  // moves: [{ pids, dest (id del móvil o '-' = sin móvil), chofer }] · Arma la dotación nueva y los tramos de cada móvil que cambia
+  async function moverDotaciones(moves, horaMs, kms = {}) {
+    const v = JSON.parse(JSON.stringify(movEst || {}));
+    const antes = aplicarMoviles(regsRaw, movEst);
+    const crew = (lista, mid) => lista.filter(r => r.movilId === mid);
+    const movidos = new Set(moves.flatMap(x => x.pids));
+    let orden = Date.now();
+    moves.forEach(mv => {
+      const set = new Set(mv.pids);
+      Object.values(v).forEach(x => { if (Array.isArray(x?.dotacion)) x.dotacion = x.dotacion.filter(p => !set.has(p)); if (x && set.has(x.chofer) && x !== v[mv.dest]) x.chofer = ''; });
+      if (mv.dest === '-') { v['-'] = { ...(v['-'] || {}), dotacion: [...new Set([...(v['-']?.dotacion || []), ...mv.pids])], orden: ++orden }; return; }
+      const ya = crew(aplicarMoviles(regsRaw, v), mv.dest).map(r => r.id).filter(p => !set.has(p));
+      v[mv.dest] = { ...infoMovil(mv.dest), ...(v[mv.dest] || {}), dotacion: [...ya, ...mv.pids], chofer: mv.chofer ?? v[mv.dest]?.chofer ?? '', orden: ++orden };
+    });
+    const despues = aplicarMoviles(regsRaw, v);
+    const mids = new Set([...antes, ...despues].map(r => r.movilId).filter(m => m && m !== '-'));
+    const cambios = [];
+    mids.forEach(mid => {
+      const b = crew(antes, mid).map(r => r.id), a = crew(despues, mid).map(r => r.id);
+      const aVig = crew(despues, mid).filter(r => movidos.has(r.id) || presente(r, est)).map(r => r.id);
+      const igual = b.length === a.length && b.every(p => a.includes(p));
+      if (igual && !moves.some(x => x.dest === mid)) return;
+      let t = tramosDe(mid, movEst, regsRaw);
+      const ult = t.at(-1); if (ult && !ult.fin && !ult.implicito) ult.dot = [...new Set([...(ult.dot || []), ...b])];
+      const ch = despues.find(r => r.movilId === mid && r.chofer)?.id || '';
+      t = nuevoTramo(t, horaMs, aVig, ch, kms[mid]);
+      t.forEach(x => delete x.implicito);
+      cambios.push({ mid, data: { ...infoMovil(mid), ...(v[mid] || {}), dotacion: a, chofer: v[mid]?.chofer ?? ch, tramos: t } });
+    });
+    if (v['-']) cambios.push({ mid: '-', data: { dotacion: v['-'].dotacion, orden: v['-'].orden } });
+    if (cambios.length) await db.setMovilesMesa(eid, cambios, por());
+    return cambios;
+  }
+  function modalRecambio(mid) {
+    const loc = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const A = infoMovil(mid);
+    const pres = regs.filter(r => presente(r, est));
+    const actuales = pres.filter(r => r.movilId === mid);
+    const otros = dotaciones().filter(d => d.id !== '-' && d.id !== mid);
+    const sel = new Set(); let chA = ''; let dest = ''; let chD = ''; let modo = 'siguen';
+    const m = modal(`<h2>Recambio de dotación · ${esc(A.nombre)}</h2>
+      <div class="small muted mt8">Para cuando los móviles intercambian personal en el lugar. Queda el historial de tramos de cada móvil.</div>
+      <div class="row wrap" style="gap:12px;align-items:flex-start">
+        <label class="field" style="flex:1 1 200px"><span class="label">Hora del recambio</span><input class="input" type="datetime-local" id="rchora" value="${loc(new Date())}"></label>
+        <label class="field" style="flex:1 1 140px"><span class="label">Km del ${esc(A.nombre)} <span class="muted2">(opcional)</span></span><input class="input" id="rckm" inputmode="numeric" maxlength="9"></label></div>
+      <div id="rccuerpo"></div><div id="rcerr" class="small mt12" style="color:#f87171"></div>
+      <button class="btn red big block mt16" id="rcok">Guardar recambio</button>`, { wide: true });
+    const pinta = () => {
+      const quedan = actuales.filter(r => !sel.has(r.id));
+      const grupos = [[mid, A.nombre + ' (ahora)'], ...otros.map(d => [d.id, d.nombre]), ['-', 'Sin móvil']].map(([k, n]) => [k, n, pres.filter(r => (r.movilId || '-') === k)]).filter(g => g[2].length);
+      if (!dest) { const cuenta = {}; pres.filter(r => sel.has(r.id) && r.movilId && r.movilId !== mid).forEach(r => cuenta[r.movilId] = (cuenta[r.movilId] || 0) + 1); dest = Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; }
+      const opDest = [...otros.map(d => [d.id, d.nombre]), ...st.moviles.filter(x => x.baseId === A.baseId && x.id !== mid && !otros.some(d => d.id === x.id) && x.estado !== 'fuera_servicio').map(x => [x.id, x.nombre + ' (padrón)'])];
+      $('#rccuerpo', m.el).innerHTML = `
+        <div class="label mt16">1 · Se van en el ${esc(A.nombre)} (${sel.size})</div>
+        <div class="card list mt8" style="max-height:280px;overflow:auto">${grupos.map(([k, n, l]) => `<div class="xs muted" style="padding:8px 12px 2px;font-weight:700">${esc(n)}</div>${l.map(r => `<div class="item" style="padding:7px 12px;gap:10px">
+          <input type="checkbox" data-rcp="${r.id}" ${sel.has(r.id) ? 'checked' : ''} style="width:20px;height:20px"><div class="grow"><b class="small">${esc(r.nombre)}</b><div class="xs muted">${esc(baseNombre(r.baseId))}${r.chofer ? ' · chofer' : ''}</div></div>
+          ${sel.has(r.id) ? `<button class="chip ${chA === r.id ? 'on' : ''}" data-rcch="${r.id}" style="padding:5px 11px;${chA === r.id ? 'background:#1e3a8a;border-color:#1e3a8a' : ''}">${chA === r.id ? 'Maneja ✓' : 'Maneja'}</button>` : ''}</div>`).join('')}`).join('') || '<div class="muted small" style="padding:12px">No hay personal presente.</div>'}</div>
+        ${sel.size ? `<div class="chips mt8"><button class="chip ${modo === 'siguen' ? 'on' : ''}" data-rcmodo="siguen">Siguen en el operativo</button><button class="chip ${modo === 'salida' ? 'on' : ''}" data-rcmodo="salida" style="${modo === 'salida' ? 'background:#6d28d9;border-color:#6d28d9' : ''}">Dar salida (terminan el turno)</button></div>` : ''}
+        ${quedan.length ? `<div class="label mt20">2 · Los que estaban en el ${esc(A.nombre)} (${quedan.length})</div>
+        <div class="small muted mt8">${quedan.map(r => esc(r.nombre)).join(', ')}</div>
+        <div class="chips mt8">${opDest.map(([k, n]) => `<button class="chip ${dest === k ? 'on' : ''}" data-rcd="${esc(k)}">Pasan al ${esc(n)}</button>`).join('')}<button class="chip ${dest === '-' ? 'on' : ''}" data-rcd="-">Quedan sin móvil</button><button class="chip ${dest === '' ? 'on' : ''}" data-rcd="">Siguen en el ${esc(A.nombre)}</button></div>
+        ${dest && dest !== '-' ? `<div class="row wrap mt12" style="gap:8px;align-items:center"><span class="xs muted">Chofer en el ${esc(nombreMov(dest))}:</span>${quedan.map(r => `<button class="chip ${chD === r.id ? 'on' : ''}" data-rcchd="${r.id}" style="padding:5px 11px;${chD === r.id ? 'background:#1e3a8a;border-color:#1e3a8a' : ''}">${esc(r.nombre.split(' ')[0])}</button>`).join('')}</div>
+          <label class="field" style="max-width:240px"><span class="label">Km del ${esc(nombreMov(dest))} <span class="muted2">(opcional)</span></span><input class="input" id="rckmd" inputmode="numeric" maxlength="9"></label>` : ''}` : ''}`;
+    };
+    pinta();
+    m.el.addEventListener('change', e => { const cb = e.target.closest('[data-rcp]'); if (!cb) return; cb.checked ? sel.add(cb.dataset.rcp) : sel.delete(cb.dataset.rcp); if (!sel.has(chA)) chA = ''; if (sel.has(chD)) chD = ''; const kmd = $('#rckmd', m.el)?.value; pinta(); if (kmd && $('#rckmd', m.el)) $('#rckmd', m.el).value = kmd; });
+    m.el.addEventListener('click', e => {
+      const kmd = $('#rckmd', m.el)?.value;
+      const c = e.target.closest('[data-rcch]'); if (c) { chA = chA === c.dataset.rcch ? '' : c.dataset.rcch; pinta(); }
+      const d = e.target.closest('[data-rcd]'); if (d) { dest = d.dataset.rcd; chD = ''; pinta(); }
+      const cd = e.target.closest('[data-rcchd]'); if (cd) { chD = chD === cd.dataset.rcchd ? '' : cd.dataset.rcchd; pinta(); }
+      const mo = e.target.closest('[data-rcmodo]'); if (mo) { modo = mo.dataset.rcmodo; pinta(); }
+      if (kmd && $('#rckmd', m.el)) $('#rckmd', m.el).value = kmd;
+    });
+    $('#rcok', m.el).onclick = async () => {
+      const err = t => { $('#rcerr', m.el).textContent = t; };
+      if (!sel.size) return err('Marcá a los efectivos que se van en el ' + A.nombre + '.');
+      const hs = new Date($('#rchora', m.el).value).getTime();
+      if (!isFinite(hs)) return err('Indicá la hora del recambio.');
+      if (hs > Date.now() + 3 * 3600000) return err('La hora no puede ser más de 3 horas adelante.');
+      const quedan = actuales.filter(r => !sel.has(r.id)).map(r => r.id);
+      const moves = [{ pids: [...sel], dest: mid, chofer: chA }];
+      if (quedan.length && dest) moves.push({ pids: quedan, dest, chofer: dest === '-' ? '' : chD });
+      const km = String($('#rckm', m.el).value).replace(/\D/g, ''), kmD = String($('#rckmd', m.el)?.value || '').replace(/\D/g, '');
+      const b = $('#rcok', m.el); b.disabled = true; b.textContent = 'Guardando…';
+      try {
+        await moverDotaciones(moves, hs, { [mid]: km, ...(dest && dest !== '-' ? { [dest]: kmD } : {}) });
+        if (modo === 'salida') {
+          const ps = regs.filter(r => sel.has(r.id) && presente(r, est));
+          const cambios = ps.map(r => { const t = turnosDe(r, est); t[t.length - 1].hasta = Math.max(hs, t[t.length - 1].desde); return { pid: r.id, turnos: t }; });
+          if (cambios.length) { await db.setTurnos(eid, cambios, por()); cambios.forEach(x => { estRaw[x.pid] = { ...(estRaw[x.pid] || {}), turnos: x.turnos }; }); est = conIngresos(estRaw, ing); }
+        }
+        const nomSel = regs.filter(r => sel.has(r.id)).map(r => r.nombre);
+        log('movil', `Recambio de dotación ${fechaHora(new Date(hs))}: se van en el ${A.nombre} ${nomSel.length} (${nomSel.join(', ')})${chA ? ', chofer ' + regs.find(r => r.id === chA)?.nombre : ''}${modo === 'salida' ? ' · con salida' : ''}${quedan.length && dest ? ` · ${quedan.length} pasan al ${nombreMov(dest)}` : ''}${km ? ` · km ${km}` : ''}`);
+        toast('Recambio registrado'); m.close(); resumen(); filas();
+      } catch (er) { err(errorMsg(er)); b.disabled = false; b.textContent = 'Guardar recambio'; }
+    };
+  }
+  // En qué móviles estuvo un efectivo (según los tramos)
+  const movilesDe = pid => Object.keys(movEst || {}).filter(k => k !== '-').flatMap(k => tramosDe(k, movEst, regsRaw).filter(x => (x.dot || []).includes(pid)).map(x => ({ ...x, nombre: nombreMov(k) }))).sort((a, b) => a.ini - b.ini);
+  const fmtKm = v => v ? Number(v).toLocaleString('es-AR') + ' km' : '';
+  const htmlTramos = (mid, editable) => {
+    const t = tramosDe(mid, movEst, regsRaw); if (!t.length) return '';
+    const nom = id => regsRaw.find(r => r.id === id)?.nombre || '—';
+    return `<div class="label mt20">Tramos del móvil</div><div class="card list mt8" style="overflow:hidden">${t.map((x, i) => `<div class="item" style="padding:9px 12px;align-items:flex-start;gap:10px;flex-wrap:wrap">
+      <b style="width:64px;flex:none">${i === 0 ? 'Ida' : 'Tramo ' + (i + 1)}</b>
+      <div style="flex:1;min-width:200px"><div class="small">${fechaHora(new Date(x.ini))} → ${x.fin ? fechaHora(new Date(x.fin)) : '<span style="color:#86efac">en curso</span>'}</div>
+        <div class="xs muted">${(x.dot || []).length} efectivo${(x.dot || []).length === 1 ? '' : 's'}${x.chofer ? ' · chofer ' + esc(nom(x.chofer)) : ''}: ${(x.dot || []).map(p => esc(nom(p))).join(', ')}</div></div>
+      ${editable ? `<div class="row" style="gap:6px"><input class="input" data-tki="${i}" value="${esc(x.kmIni || '')}" placeholder="km inicio" inputmode="numeric" style="width:96px;padding:6px 8px;font-size:13px"><input class="input" data-tkf="${i}" value="${esc(x.kmFin || '')}" placeholder="km fin" inputmode="numeric" style="width:96px;padding:6px 8px;font-size:13px"></div>` : `<span class="xs muted">${[fmtKm(x.kmIni), fmtKm(x.kmFin)].filter(Boolean).join(' → ')}</span>`}</div>`).join('')}</div>
+      ${editable ? '<button class="btn ghost sm mt8" data-tkok>Guardar kilómetros</button>' : ''}`;
+  };
   // Móvil que el efectivo escribió a mano y todavía no está en el padrón de móviles
   const esMovilNuevo = x => x.id.startsWith('nuevo-') && !st.moviles.some(m => m.baseId === x.regs[0]?.baseId && norm(m.nombre) === norm(x.nombre));
   function modalMovil(mid) {
@@ -1195,7 +1327,8 @@ function vistaPanel(root, eid) {
       <div class="label mt20">Dotación (${x.regs.length})</div>
       <div class="card list mt8" style="overflow:hidden">${x.regs.map(r => `<div class="item" style="padding:9px 12px">${avatar(r.nombre, col(r.baseId))}<div class="grow"><b>${esc(r.nombre)}</b><div class="xs muted">${esc(origen(r))}${asig[r.id]?.sector ? ' · ' + esc(asig[r.id].sector) : ''}</div></div>${r.chofer ? '<span class="tag" style="background:#1e3a8a">CHOFER</span>' : ''}</div>`).join('')}</div>
       ${esMovilNuevo(x) ? `<div class="card pad mt16" style="border-color:#2563eb;background:rgba(29,78,216,.12)"><div class="small">Este móvil lo cargó un efectivo al registrarse y <b>no está en el padrón de móviles</b> de Base ${esc(baseNombre(x.regs[0]?.baseId))}.</div>${puedeBase(x.regs[0]?.baseId) ? `<button class="btn ghost sm mt12" data-maddpad>${ic.plus(15)} Agregar al padrón de móviles</button>` : ''}</div>` : ''}
-      <div class="row wrap mt16" style="gap:10px">${mid !== '-' ? `<button class="btn red" data-masig>${ic.pin(16)} Asignar sector a toda la dotación</button>` : ''}<button class="btn ghost" data-mfil>Ver en la tabla</button></div>`);
+      ${mid !== '-' ? htmlTramos(mid, puedeEv(ev)) : ''}
+      <div class="row wrap mt16" style="gap:10px">${mid !== '-' && puedeEv(ev) && ev.estado === 'abierto' ? `<button class="btn" data-mrec style="background:#0e7490;border-color:#0e7490">⇄ Recambio de dotación</button>` : ''}${mid !== '-' ? `<button class="btn red" data-masig>${ic.pin(16)} Asignar sector a toda la dotación</button>` : ''}<button class="btn ghost" data-mfil>Ver en la tabla</button></div>`, { wide: true });
     m.el.onclick = async e => {
       if (e.target.closest('[data-maddpad]')) {
         const r0 = x.regs[0];
@@ -1203,7 +1336,15 @@ function vistaPanel(root, eid) {
         catch (er) { toast(esc(errorMsg(er)), 'err'); }
         return;
       }
+      if (e.target.closest('[data-mrec]')) { m.close(); modalRecambio(mid); return; }
+      if (e.target.closest('[data-tkok]')) {
+        const t = tramosDe(mid, movEst, regsRaw); const lim = v => String(v || '').replace(/\D/g, '').slice(0, 9);
+        t.forEach((x, i) => { x.kmIni = lim($(`[data-tki="${i}"]`, m.el)?.value); x.kmFin = lim($(`[data-tkf="${i}"]`, m.el)?.value); delete x.implicito; });
+        try { await db.setMovilesMesa(eid, [{ mid, data: { ...infoMovil(mid), tramos: t } }], por()); toast('Kilómetros guardados'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
+        return;
+      }
       const b = e.target.closest('[data-me]');
+      if (b && b.dataset.me === 'en_base') { const t = tramosDe(mid, movEst, regsRaw); const u = t.at(-1); if (u && !u.fin) { u.fin = Date.now(); t.forEach(x => delete x.implicito); try { await db.setMovilesMesa(eid, [{ mid, data: { ...infoMovil(mid), tramos: t } }], por()); } catch {} } }
       if (b) { try { await db.setMovilEstado(eid, mid, b.dataset.me, por()); log('movil', `${x.nombre}: ${EST_MOV[b.dataset.me][0]}`); m.close(); toast(`${esc(x.nombre)}: ${EST_MOV[b.dataset.me][0]}`, 'info'); } catch (er) { toast(esc(errorMsg(er)), 'err'); } return; }
       if (e.target.closest('[data-masig]')) { m.close(); modalAsignar(ev, x.regs.map(r => r.id), asig, regs, null, `Dotación del ${x.nombre}`); return; }
       if (e.target.closest('[data-mfil]')) { m.close(); fm = mid; tab = 'personal'; pintarTab(); resumen(); filas(); }
@@ -1270,7 +1411,7 @@ function vistaPanel(root, eid) {
       Object.values(grupos).forEach(g => { const l = g.find(x => x.id === x.porId) || g[0]; toast(`<b>Nuevo registro · ${hora(l.hora)}</b><div class="small" style="color:#a7f3c0">${esc(l.nombre)}${g.length > 1 ? ` + ${g.length - 1} compañero${g.length > 2 ? 's' : ''}` : ''} · ${esc(baseNombre(l.baseId))}</div>`); });
     }
     r.forEach(x => vistos.add(x.id)); primera = false;
-    regsRaw = r; regs = aplicarMoviles(regsRaw, movEst); todo();
+    regsRaw = r; regs = aplicarMoviles(regsRaw, movEst); reps = conCargo(repsRaw); todo();
   }, er => toast(esc(errorMsg(er)), 'err'));
   const unReps = db.watchReportes(eid, r => {
     if (!primeraRep) {
@@ -1281,7 +1422,7 @@ function vistaPanel(root, eid) {
       });
     }
     r.forEach(x => repVistos.add(x.id)); primeraRep = false;
-    reps = r; todo();
+    repsRaw = r; reps = conCargo(r); todo();
   }, er => toast(esc(errorMsg(er)), 'err'));
   const unAsig = db.watchAsignaciones(eid, a => { asig = Object.fromEntries(a.map(x => [x.id, x])); todo(); }, er => toast(esc(errorMsg(er)), 'err'));
   const unMov = db.watchMovilEstado(eid, m => { movEst = m; regs = aplicarMoviles(regsRaw, movEst); if (ev && $('#pcount')) { resumen(); filas(); } }, () => {});
@@ -1355,8 +1496,9 @@ function vistaPanel(root, eid) {
     if (a === 'resp') modalResponsable();
     if (a === 'acargo') modalACargo();
     if (a === 'sumarme') modalSumarme();
+    if (a === 'campo') modoCampo();
     if (a === 'soloVer') { try { localStorage.setItem(claveVer(), '1'); } catch {} pintarSumarme(); }
-    if (a === 'nomina') modalNominas(ctx(), { ...ev, id: eid }, { regs, est });
+    if (a === 'nomina') modalNominas(ctx(), { ...ev, id: eid }, { regs, est, movEst });
     if (a === 'partediario') informes.modalParteDiario(ctx(), ev, { regs, reps, est, bitacora: extra.bitacora });
     if (a === 'excel') exportarEvento(ev, regs, reps, asig, extra);
     if (a === 'print') imprimirEvento(ev, regs, reps, asig);
