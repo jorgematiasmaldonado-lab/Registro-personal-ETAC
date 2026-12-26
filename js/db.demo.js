@@ -145,6 +145,11 @@ export async function login(email, pass) {
 export async function logout() { localStorage.removeItem(SES); emitir(); }
 export async function recuperar() { await demora(); }
 export async function ensureAnon() { await listo; return { uid: anonId() }; }
+export const PRUEBA = (() => { try { const q = new URLSearchParams(location.search); if (q.get('prueba') === '1') sessionStorage.setItem('etac_prueba', '1'); return sessionStorage.getItem('etac_prueba') === '1'; } catch { return false; } })();
+export const ES_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent || '');
+export async function reiniciarSesion() { return true; }
+export const diag = { cache: 'demo', sesion: 'demo', token: '' };
+export const hayUsuario = () => true;
 export async function reiniciarDemo() { localStorage.removeItem(KEY); S = null; await cargar(); emitir(); }
 
 /* ---------- config ---------- */
@@ -201,7 +206,12 @@ export async function deletePersona(id) { delete S.padron[id]; delete S.padronDn
 /* ---------- eventos ---------- */
 const fixEv = (id, e) => ({ id, ...e, inicio: fecha(e.inicio), cierre: fecha(e.cierre), citacion: e.citacion ? new Date(e.citacion) : null });
 export const watchEventos = cb => sub(() => cb(Object.entries(S.eventos).map(([id, e]) => fixEv(id, e)).sort((a, b) => b.inicio - a.inicio)));
-export const watchEvento = (id, cb) => sub(() => cb(S.eventos[id] ? fixEv(id, S.eventos[id]) : null));
+// Para probar la pantalla de reconexión: localStorage etac_demo_falla = cantidad de fallas de permisos a simular
+export const watchEvento = (id, cb, onErr) => {
+  let n = 0; try { n = +localStorage.getItem('etac_demo_falla') || 0; } catch {}
+  if (n > 0) { try { localStorage.setItem('etac_demo_falla', String(n - 1)); } catch {} setTimeout(() => onErr && onErr({ code: 'permission-denied', message: 'Missing or insufficient permissions.' }), 50); return () => {}; }
+  return sub(() => cb(S.eventos[id] ? fixEv(id, S.eventos[id]) : null));
+};
 export async function crearEvento(d) {
   await demora();
   const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

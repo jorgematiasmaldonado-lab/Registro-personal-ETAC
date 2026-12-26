@@ -114,6 +114,62 @@ function pantallaCodigo(msg = '') {
   $('#codok').onclick = ir; $('#cod').onkeydown = e => { if (e.key === 'Enter') ir(); };
   app.onclick = e => { if (e.target.closest('[data-instalar]')) instalarApp(); };
 }
+/* ---------- VERSIÓN DE PRUEBA: conexión en iPhone ----------
+   Si Firebase rechaza la lectura por permisos, se crea una sesión anónima nueva y se reintenta una vez.
+   Si vuelve a fallar, se muestra un código de diagnóstico para mandar por WhatsApp. */
+const VERSION_APP = 'etac-v32';
+let yaFallo = false;
+function navegadorDe() {
+  const ua = navigator.userAgent || '';
+  if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) return 'app instalada';
+  if (/CriOS/.test(ua)) return 'Chrome'; if (/FxiOS/.test(ua)) return 'Firefox'; if (/EdgiOS/.test(ua)) return 'Edge';
+  if (db.ES_IOS && !/Safari\//.test(ua)) return 'navegador interno (WhatsApp u otra app)';
+  if (/Android/.test(ua)) return 'Android ' + (/Chrome\//.test(ua) ? 'Chrome' : 'navegador');
+  return /Safari\//.test(ua) && !/Chrome/.test(ua) ? 'Safari' : 'otro';
+}
+function codigoDiag(paso, e) {
+  const ua = navigator.userAgent || ''; const ios = ua.match(/OS (\d+)_(\d+)/);
+  return [VERSION_APP + ' prueba', ios ? `iOS ${ios[1]}.${ios[2]}` : (ua.match(/Android [\d.]+/)?.[0] || 'otro sistema'), navegadorDe(),
+    'caché ' + (db.diag?.cache || '?'), 'sesión ' + (db.diag?.sesion || '?') + (db.hayUsuario?.() ? '' : ' (sin usuario)'), 'token ' + (db.diag?.token || '-'),
+    'paso ' + paso, 'error ' + (e?.code || e?.message || '?'), navigator.onLine ? 'con señal' : 'sin señal', 'evento ' + (eid || '-')].join(' · ');
+}
+async function falloPrueba(e) {
+  if (yaFallo) return; yaFallo = true;
+  const permisos = String(e?.code || '').includes('permission-denied');
+  let n = 0; try { n = +sessionStorage.getItem('etac_reint') || 0; } catch {}
+  if (permisos && n < 1) {
+    try { sessionStorage.setItem('etac_reint', String(n + 1)); } catch {}
+    app.innerHTML = marco(`<div class="card pad mt20" style="text-align:center"><div class="spinner"></div><div class="muted mt12">Reconectando con el operativo…</div></div>`);
+    try { await db.reiniciarSesion(); } catch {}
+    location.reload(); return;
+  }
+  pantallaFallo('lectura', e);
+}
+function pantallaFallo(paso, e) {
+  const cod = codigoDiag(paso, e);
+  const interno = navegadorDe().startsWith('navegador interno');
+  const url = location.href;
+  const safari = 'x-safari-' + url;
+  app.innerHTML = marco(`<div class="card pad mt20"><div class="bb" style="font-size:22px">No se pudo conectar con el operativo</div>
+    <div class="muted small mt8">El teléfono no pudo iniciar la conexión segura. El código del evento está bien: no hace falta volver a escribirlo.</div>
+    <button class="btn red big block mt16" data-reint>Reintentar</button>
+    ${db.ES_IOS && navegadorDe() !== 'Safari' ? `<a class="btn ghost block mt12" href="${esc(safari)}" style="text-align:center">Abrir en Safari</a>` : ''}
+    ${interno ? '<div class="xs muted mt8">Si estás en WhatsApp: tocá los tres puntos o el ícono de compartir y elegí <b>Abrir en Safari</b>.</div>' : ''}
+    <button class="btn ghost block mt12" data-copl>Copiar link</button>
+    <div class="label mt20">Código de diagnóstico</div>
+    <div class="card pad mt8 xs" style="font-family:ui-monospace,monospace;word-break:break-word;user-select:all">${esc(cod)}</div>
+    <a class="btn ghost block mt12" style="text-align:center;border-color:#15803d;color:#86efac" target="_blank" href="https://wa.me/?text=${encodeURIComponent('Diagnóstico app ETAC: ' + cod)}">Enviar diagnóstico por WhatsApp</a></div>`);
+  app.onclick = async ev => {
+    if (ev.target.closest('[data-reint]')) { try { sessionStorage.removeItem('etac_reint'); } catch {} try { await db.reiniciarSesion(); } catch {} location.reload(); }
+    if (ev.target.closest('[data-copl]')) { try { await navigator.clipboard.writeText(url); toast('Link copiado'); } catch { prompt('Copiá el link:', url); } }
+  };
+}
+function marcaPrueba() {
+  if (document.getElementById('marcaPrueba')) return;
+  const d = document.createElement('div'); d.id = 'marcaPrueba'; d.textContent = 'VERSIÓN DE PRUEBA';
+  d.style.cssText = 'position:fixed;left:10px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;background:#a16207;color:#fff;font:800 11px system-ui;letter-spacing:.06em;padding:5px 9px;border-radius:999px;pointer-events:none';
+  document.body.appendChild(d);
+}
 function pantallaError(titulo, texto) {
   app.innerHTML = marco(`<div class="card pad mt20" style="text-align:center"><div class="bb" style="font-size:22px">${titulo}</div><div class="muted mt8">${texto}</div></div>`);
 }
@@ -769,9 +825,10 @@ async function iniciar() {
     enlaceMesa();   // Jefe de Guardia: puede registrarse, con salida a la Mesa siempre visible
   }
   if (!eid) return render();
-  try { await db.ensureAnon(); } catch (e) { return pantallaError('Sin conexión', 'No se pudo conectar. Revisá la señal y volvé a abrir el link.'); }
-  const fallo = e => pantallaError('No se pudo cargar', esc(errorMsg(e)));
-  db.watchEvento(eid, ev => { const antes = st.ev; st.ev = ev; st.cargado.ev = true; (antes === undefined || !antes || antes.estado !== ev?.estado) ? render() : refrescar(); }, fallo);
+  if (db.PRUEBA) marcaPrueba();
+  try { await db.ensureAnon(); } catch (e) { if (db.PRUEBA) return pantallaFallo('sesion', e); return pantallaError('Sin conexión', 'No se pudo conectar. Revisá la señal y volvé a abrir el link.'); }
+  const fallo = db.PRUEBA ? falloPrueba : (e => pantallaError('No se pudo cargar', esc(errorMsg(e))));
+  db.watchEvento(eid, ev => { if (db.PRUEBA) { try { sessionStorage.removeItem('etac_reint'); } catch {} } const antes = st.ev; st.ev = ev; st.cargado.ev = true; (antes === undefined || !antes || antes.estado !== ev?.estado) ? render() : refrescar(); }, fallo);
   db.watchBases(b => { st.bases = b; st.cargado.bases = true; refrescar(); }, fallo);
   db.watchPadronPublico(p => { st.padron = p.filter(x => x.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre)); armarPmap(); st.cargado.padron = true; refrescar(); }, fallo);
   db.watchAsignaciones(eid, a => {

@@ -136,6 +136,12 @@ Al asignar sector o tarea, la Mesa puede marcar un **punto en el mapa** (tocando
 - Al registrarse, el efectivo marca a su dotación y después elige **en qué móvil vinieron** y **quién maneja**. Los móviles fuera de servicio aparecen pero no se pueden elegir. También existe “vehículo particular / por mis medios”.
 - En el panel, la tarjeta **Móviles y dotaciones** muestra cada móvil con su chofer y cuántos vinieron. Tocando un móvil se cambia su estado en el operativo (operativo, fuera de servicio, volvió a base) o se **asigna un sector a toda la dotación**.
 
+## Versión de prueba para iPhone (problema de permisos)
+- Para probar la corrección del error "No tenés permiso" en iPhone, agregá `&prueba=1` al link del evento: `registro.html?e=CODIGO&prueba=1`. Queda marcada con "VERSIÓN DE PRUEBA".
+- En esa versión, en iPhone y Safari se usa caché en memoria en lugar de la caché compartida entre pestañas. Antes de leer se pide un token nuevo. Si Firebase rechaza por permisos, se crea una sesión anónima nueva y se reintenta una vez.
+- Si vuelve a fallar, aparece "No se pudo conectar con el operativo" con Reintentar, Abrir en Safari, Copiar link y un **código de diagnóstico** para enviar por WhatsApp.
+- Sin `prueba=1`, la app funciona igual que siempre.
+
 ## Recambio de dotación (móviles que intercambian personal)
 - En la tarjeta de cada móvil, **Recambio de dotación**: se marcan los efectivos que se van en ese móvil y su chofer. Pueden **seguir en el operativo** o recibir **salida** a la hora del recambio.
 - Los que estaban en el móvil pasan a otro móvil (por ejemplo, el que queda en el lugar), quedan sin móvil o siguen en el mismo.

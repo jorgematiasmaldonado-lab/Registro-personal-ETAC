@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 24/12/2026
+**Última actualización:** 26/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,12 +14,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Recambio de dotación: los móviles pueden intercambiar personal en el lugar.
-- Cada móvil guarda sus tramos: ida y siguientes, con hora, chofer, dotación y kilómetros opcionales.
-- El informe ejecutivo muestra los tramos de los móviles.
-- Al dar salida se puede elegir en qué móvil se retiran.
-- Modo campo: las autoridades y el Administrador pueden pasar a la pantalla del efectivo y enviar reportes.
-- Versión de la app etac-v31.
+- Diagnóstico del problema de permisos en iPhone: el teléfono consulta sin sesión de Firebase.
+- Versión de prueba para iPhone: se abre agregando prueba=1 al link del evento.
+- En la prueba, iPhone usa caché en memoria y pide un token nuevo antes de leer.
+- Si igual falla, crea una sesión nueva y reintenta una vez.
+- Si vuelve a fallar, muestra un código de diagnóstico para mandar por WhatsApp.
+- Versión de la app etac-v32. La versión oficial no cambia.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -71,6 +71,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Recambio de dotación de móviles con tramos.
 - [x] Modo campo para autoridades.
 - [ ] Probar un recambio de móviles real en un operativo.
+- [ ] Probar la versión de prueba con iPhones que fallan y pasarla a la oficial si anda.
 
 ## Problemas conocidos
 - Hasta publicar las reglas nuevas, la nómina y los datos de salud del padrón dan error de permisos.

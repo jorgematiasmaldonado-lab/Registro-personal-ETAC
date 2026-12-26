@@ -4,11 +4,21 @@ import { firebaseConfig } from './config.js';
 import { norm, personaId, soloDigitos , conIngresos } from './util.js';
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, signInAnonymously, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, serverTimestamp, writeBatch, deleteField, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, orderBy, serverTimestamp, writeBatch, deleteField, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+// VERSIÓN DE PRUEBA (iPhone): se activa con ?prueba=1 en el link y queda en esta pestaña
+const _q = new URLSearchParams(location.search);
+try { if (_q.get('prueba') === '1') sessionStorage.setItem('etac_prueba', '1'); if (_q.get('prueba') === '0') sessionStorage.removeItem('etac_prueba'); } catch {}
+export const PRUEBA = (() => { try { return sessionStorage.getItem('etac_prueba') === '1'; } catch { return false; } })();
+const _ua = navigator.userAgent || '';
+export const ES_IOS = /iPad|iPhone|iPod/.test(_ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ES_SAFARI_WEBKIT = ES_IOS || (/Safari/.test(_ua) && !/Chrome|Chromium|CriOS|Android/.test(_ua));
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+// En iPhone/Safari la caché compartida entre pestañas tiene fallas conocidas: en la versión de prueba se usa caché en memoria
+const MODO_CACHE = PRUEBA && ES_SAFARI_WEBKIT ? 'memoria' : 'persistente';
+const fs = initializeFirestore(app, { localCache: MODO_CACHE === 'memoria' ? memoryLocalCache() : persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
 
 export const demo = false;
 const lista = s => s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
@@ -36,9 +46,29 @@ export const logout = () => signOut(auth);
 export const recuperar = email => sendPasswordResetEmail(auth, email.trim());
 export async function ensureAnon() {
   await auth.authStateReady();
-  if (!auth.currentUser) await signInAnonymously(auth);
+  if (!auth.currentUser) { await signInAnonymously(auth); diag.sesion = 'nueva'; }
+  else diag.sesion = auth.currentUser.isAnonymous ? 'guardada' : 'mesa';
+  if (PRUEBA) {
+    // Pide un token nuevo antes de leer; si la sesión anónima guardada está rota, crea otra
+    try { await auth.currentUser.getIdToken(true); diag.token = 'ok'; }
+    catch (e) {
+      diag.token = 'error ' + (e?.code || '');
+      if (auth.currentUser?.isAnonymous) { await signOut(auth); await signInAnonymously(auth); await auth.currentUser.getIdToken(true); diag.token = 'renovado'; diag.sesion = 'nueva'; }
+    }
+  }
   return auth.currentUser;
 }
+// Sesión anónima nueva (sólo anónimos: nunca cierra la sesión de un usuario de la Mesa)
+export async function reiniciarSesion() {
+  await auth.authStateReady();
+  if (auth.currentUser && !auth.currentUser.isAnonymous) return false;
+  if (auth.currentUser) await signOut(auth);
+  await signInAnonymously(auth); await auth.currentUser.getIdToken(true);
+  return true;
+}
+// Datos para el código de diagnóstico que se muestra en pantalla
+export const diag = { cache: MODO_CACHE, sesion: '', token: '' };
+export const hayUsuario = () => !!auth.currentUser;
 
 /* ---------- configuración general (guardia de turno) ---------- */
 export const watchConfig = (cb, onErr) => onSnapshot(doc(fs, 'config', 'general'), s => cb(s.exists() ? s.data() : {}), logErr(onErr));
