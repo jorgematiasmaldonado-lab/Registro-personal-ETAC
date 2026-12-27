@@ -64,8 +64,8 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [ ] Publicar las reglas nuevas (etapa 2 y eventos en apoyo).
 - [ ] Probar las capas de IDECOR y la pantalla grande con internet real.
 - [x] Nómina para autoridades por relevo en los despliegues.
-- [ ] Publicar las reglas nuevas de la nómina (datos de salud y nóminas).
-- [ ] Cargar grupo y factor, alergias y modelo de móviles en cada base.
+- [x] Publicar las reglas nuevas de la nómina (datos de salud y nóminas).
+- [ ] Cargar grupo y factor, alergias y modelo de móviles en cada base (a cargo de los jefes de base).
 - [ ] Revisar la nómina impresa con una impresora real y en Windows.
 - [x] Recambio de dotación de móviles con tramos.
 - [x] Modo campo para autoridades.
@@ -74,7 +74,6 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [ ] Confirmar en un operativo real con más iPhones, también desde WhatsApp.
 
 ## Problemas conocidos
-- Hasta publicar las reglas nuevas, la nómina y los datos de salud del padrón dan error de permisos.
 - En iPhone, los reportes sin señal se pierden si se cierra Safari antes de recuperar la señal.
 - Hasta publicar las reglas nuevas, el equipamiento, la copia del respaldo y abrir eventos en apoyo dan error de permisos.
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
