@@ -114,10 +114,10 @@ function pantallaCodigo(msg = '') {
   $('#codok').onclick = ir; $('#cod').onkeydown = e => { if (e.key === 'Enter') ir(); };
   app.onclick = e => { if (e.target.closest('[data-instalar]')) instalarApp(); };
 }
-/* ---------- VERSIÓN DE PRUEBA: conexión en iPhone ----------
+/* ---------- Conexión (corrección para iPhone) ----------
    Si Firebase rechaza la lectura por permisos, se crea una sesión anónima nueva y se reintenta una vez.
    Si vuelve a fallar, se muestra un código de diagnóstico para mandar por WhatsApp. */
-const VERSION_APP = 'etac-v32';
+const VERSION_APP = 'etac-v33';
 let yaFallo = false;
 function navegadorDe() {
   const ua = navigator.userAgent || '';
@@ -129,11 +129,11 @@ function navegadorDe() {
 }
 function codigoDiag(paso, e) {
   const ua = navigator.userAgent || ''; const ios = ua.match(/OS (\d+)_(\d+)/);
-  return [VERSION_APP + ' prueba', ios ? `iOS ${ios[1]}.${ios[2]}` : (ua.match(/Android [\d.]+/)?.[0] || 'otro sistema'), navegadorDe(),
+  return [VERSION_APP + (db.PRUEBA ? ' prueba' : ''), ios ? `iOS ${ios[1]}.${ios[2]}` : (ua.match(/Android [\d.]+/)?.[0] || 'otro sistema'), navegadorDe(),
     'caché ' + (db.diag?.cache || '?'), 'sesión ' + (db.diag?.sesion || '?') + (db.hayUsuario?.() ? '' : ' (sin usuario)'), 'token ' + (db.diag?.token || '-'),
     'paso ' + paso, 'error ' + (e?.code || e?.message || '?'), navigator.onLine ? 'con señal' : 'sin señal', 'evento ' + (eid || '-')].join(' · ');
 }
-async function falloPrueba(e) {
+async function falloConexion(e) {
   if (yaFallo) return; yaFallo = true;
   const permisos = String(e?.code || '').includes('permission-denied');
   let n = 0; try { n = +sessionStorage.getItem('etac_reint') || 0; } catch {}
@@ -826,9 +826,9 @@ async function iniciar() {
   }
   if (!eid) return render();
   if (db.PRUEBA) marcaPrueba();
-  try { await db.ensureAnon(); } catch (e) { if (db.PRUEBA) return pantallaFallo('sesion', e); return pantallaError('Sin conexión', 'No se pudo conectar. Revisá la señal y volvé a abrir el link.'); }
-  const fallo = db.PRUEBA ? falloPrueba : (e => pantallaError('No se pudo cargar', esc(errorMsg(e))));
-  db.watchEvento(eid, ev => { if (db.PRUEBA) { try { sessionStorage.removeItem('etac_reint'); } catch {} } const antes = st.ev; st.ev = ev; st.cargado.ev = true; (antes === undefined || !antes || antes.estado !== ev?.estado) ? render() : refrescar(); }, fallo);
+  try { await db.ensureAnon(); } catch (e) { return pantallaFallo('sesion', e); }
+  const fallo = falloConexion;
+  db.watchEvento(eid, ev => { try { sessionStorage.removeItem('etac_reint'); } catch {} const antes = st.ev; st.ev = ev; st.cargado.ev = true; (antes === undefined || !antes || antes.estado !== ev?.estado) ? render() : refrescar(); }, fallo);
   db.watchBases(b => { st.bases = b; st.cargado.bases = true; refrescar(); }, fallo);
   db.watchPadronPublico(p => { st.padron = p.filter(x => x.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre)); armarPmap(); st.cargado.padron = true; refrescar(); }, fallo);
   db.watchAsignaciones(eid, a => {

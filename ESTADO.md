@@ -14,12 +14,11 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- Diagnóstico del problema de permisos en iPhone: el teléfono consulta sin sesión de Firebase.
-- Versión de prueba para iPhone: se abre agregando prueba=1 al link del evento.
-- En la prueba, iPhone usa caché en memoria y pide un token nuevo antes de leer.
-- Si igual falla, crea una sesión nueva y reintenta una vez.
-- Si vuelve a fallar, muestra un código de diagnóstico para mandar por WhatsApp.
-- Versión de la app etac-v32. La versión oficial no cambia.
+- La corrección para iPhone ya es oficial: dos iPhones que fallaban entraron bien con la prueba.
+- En iPhone y Safari se usa caché en memoria; en Android y en la computadora no cambia nada.
+- Antes de leer se pide un token nuevo, y si hay error de permisos se reintenta con una sesión nueva.
+- Si igual falla, aparece una pantalla con Reintentar, Abrir en Safari y un código de diagnóstico.
+- Versión de la app etac-v33.
 
 ## Pendientes
 - [x] Registro de efectivos que no figuran en el padrón.
@@ -71,11 +70,12 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [x] Recambio de dotación de móviles con tramos.
 - [x] Modo campo para autoridades.
 - [ ] Probar un recambio de móviles real en un operativo.
-- [ ] Probar la versión de prueba con iPhones que fallan y pasarla a la oficial si anda.
+- [x] Corrección de permisos en iPhone pasada a la versión oficial.
+- [ ] Confirmar en un operativo real con más iPhones, también desde WhatsApp.
 
 ## Problemas conocidos
 - Hasta publicar las reglas nuevas, la nómina y los datos de salud del padrón dan error de permisos.
-- Algunos iPhone que ya usaron la app en otro operativo ven "No tenés permiso" al abrir el QR (cámara o WhatsApp). Probable sesión anónima vieja que no se renueva. Solución temporal: borrar los datos de github.io en Safari o abrir el link en Chrome.
+- En iPhone, los reportes sin señal se pierden si se cierra Safari antes de recuperar la señal.
 - Hasta publicar las reglas nuevas, el equipamiento, la copia del respaldo y abrir eventos en apoyo dan error de permisos.
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.
 - Hasta publicar las reglas nuevas, el registro con móvil da error en Firebase.
