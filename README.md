@@ -144,7 +144,7 @@ Al asignar sector o tarea, la Mesa puede marcar un **punto en el mapa** (tocando
 
 ## Permisos especiales
 - En Administración → Usuarios, el Administrador puede tildar **"Puede borrar eventos"** a cualquier usuario que no sea Administrador.
-- Con ese permiso, un Jefe, Sub Jefe o Jefe de Guardia borra eventos de **su base**; Director y Sub Director, de **cualquier base**. Se pide el código del evento para confirmar, como siempre.
+- Con ese permiso, esa persona borra eventos de **cualquier base**. Pensado para una persona de confianza, no para todos los jefes. Se pide el código del evento para confirmar, como siempre.
 - Cada borrado queda registrado en la colección `borrados` (evento, nombre, base, cantidad de registros, quién y cuándo), que sólo lee el Administrador.
 
 ## Recambio de dotación (móviles que intercambian personal)

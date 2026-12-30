@@ -34,8 +34,8 @@ const puedeBase = baseId => esDirector() || (st.user && st.user.baseId === baseI
 // También el Jefe/Sub Jefe de otra base que abrió el evento en apoyo
 // Datos de salud del padrón: los carga el Jefe o Sub Jefe de esa base, o la Dirección
 const puedeSalud = baseId => esDirector() || (['jefe_base', 'subjefe_base'].includes(st.user?.rol) && st.user.baseId === baseId);
-// Borrar eventos: el Administrador, o quien tenga el permiso especial (eventos de su base; la Dirección, de todas)
-const puedeBorrarEv = ev => esAdmin() || (st.user?.permisos?.borrarEventos === true && (esDirector() || st.user.baseId === ev.baseId));
+// Borrar eventos: el Administrador, o la persona de confianza con el permiso especial (eventos de cualquier base)
+const puedeBorrarEv = ev => esAdmin() || st.user?.permisos?.borrarEventos === true;
 const puedeEv = ev => !!ev && (puedeBase(ev.baseId) || (!!ev.responsableUid && ev.responsableUid === st.user?.uid) || (!!ev.apoyoUid && ev.apoyoUid === st.user?.uid));
 const esJefeBase = () => ['jefe_base', 'subjefe_base'].includes(st.user?.rol);
 const baseNombre = id => id === BASE_ETAC.id ? BASE_ETAC.nombre : id === BASE_EXT.id ? BASE_EXT.nombre : st.bases.find(b => b.id === id)?.nombre || '—';
@@ -2440,7 +2440,7 @@ function modalUsuario(u, previsto) {
       <label class="field grow"><span class="label">Base</span><select class="input" id="ub"><option value="">Elegí…</option>${st.bases.map(b => `<option value="${b.id}" ${d.baseId === b.id ? 'selected' : ''}>${esc(b.nombre)}</option>`).join('')}</select></label>
       <label class="field" style="width:120px" id="ugw"><span class="label">Guardia</span><select class="input" id="ug"><option value="">—</option>${GUARDIAS.map(g => `<option ${d.guardia === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label></div>
     <div class="card pad mt16" id="upw" style="border-color:#3f3f46"><b class="small">Permisos especiales</b>
-      <label class="row mt8 small" style="gap:8px"><input type="checkbox" id="upbe" ${d.permisos?.borrarEventos ? 'checked' : ''} style="width:18px;height:18px"> Puede borrar eventos <span class="muted">(de su base; la Dirección, de todas)</span></label></div>
+      <label class="row mt8 small" style="gap:8px"><input type="checkbox" id="upbe" ${d.permisos?.borrarEventos ? 'checked' : ''} style="width:18px;height:18px"> Puede borrar eventos <span class="muted">(de cualquier base)</span></label></div>
     ${u ? `<label class="row mt16 small"><input type="checkbox" id="ua" ${u.activo !== false ? 'checked' : ''}> Usuario activo</label>` : ''}
     <div id="uerr" class="small mt12" style="color:#f87171"></div><button class="btn red big block mt16" id="uok">${u ? 'Guardar' : 'Crear usuario'}</button>`);
   const rolCambio = () => { const r = $('#ur', m.el).value; $('#upw', m.el).classList.toggle('hide', r === 'admin'); $('#ubw', m.el).classList.toggle('hide', ROLES_GLOBALES.includes(r)); $('#ugw', m.el).classList.toggle('hide', r !== 'jefe_guardia'); };

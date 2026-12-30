@@ -15,10 +15,10 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 
 ## Último trabajo hecho
 - Nuevo permiso especial: borrar eventos. Lo da el Administrador desde Usuarios.
-- Con ese permiso, un jefe borra eventos de su base; la Dirección, de cualquier base.
+- Con ese permiso, una persona de confianza borra eventos de cualquier base.
 - Cada evento borrado queda registrado: quién, cuándo y qué evento.
 - Reglas de Firebase nuevas para el permiso.
-- Versión de la app etac-v34.
+- Versión de la app etac-v35.
 
 ## Pendientes
 - [ ] Publicar las reglas nuevas del permiso para borrar eventos.

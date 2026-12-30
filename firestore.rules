@@ -21,8 +21,8 @@ service cloud.firestore {
     function esJefeBase() { return isStaff() && perfil().rol in ['jefe_base', 'subjefe_base']; }
     // Datos de salud del padrón: los carga el Jefe o Sub Jefe de esa base, o la Dirección
     function puedeSalud(b) { return isGlobal() || (esJefeBase() && perfil().baseId == b); }
-    // Permiso especial "Borrar eventos" que da el Administrador: eventos de su base (Dirección: de todas)
-    function puedeBorrarEv(d) { return isAdmin() || (isStaff() && perfil().get('permisos', {}).get('borrarEventos', false) == true && miBase(d.baseId)); }
+    // Permiso especial "Borrar eventos" que da el Administrador a una persona de confianza: eventos de cualquier base
+    function puedeBorrarEv(d) { return isAdmin() || (isStaff() && perfil().get('permisos', {}).get('borrarEventos', false) == true); }
     function esApoyo(d) { return isStaff() && d.get('apoyoUid', '') == request.auth.uid; }
 
     match /usuarios/{uid} {
