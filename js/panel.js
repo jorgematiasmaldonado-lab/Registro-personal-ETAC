@@ -34,6 +34,8 @@ const puedeBase = baseId => esDirector() || (st.user && st.user.baseId === baseI
 // También el Jefe/Sub Jefe de otra base que abrió el evento en apoyo
 // Datos de salud del padrón: los carga el Jefe o Sub Jefe de esa base, o la Dirección
 const puedeSalud = baseId => esDirector() || (['jefe_base', 'subjefe_base'].includes(st.user?.rol) && st.user.baseId === baseId);
+// Borrar eventos: el Administrador, o quien tenga el permiso especial (eventos de su base; la Dirección, de todas)
+const puedeBorrarEv = ev => esAdmin() || (st.user?.permisos?.borrarEventos === true && (esDirector() || st.user.baseId === ev.baseId));
 const puedeEv = ev => !!ev && (puedeBase(ev.baseId) || (!!ev.responsableUid && ev.responsableUid === st.user?.uid) || (!!ev.apoyoUid && ev.apoyoUid === st.user?.uid));
 const esJefeBase = () => ['jefe_base', 'subjefe_base'].includes(st.user?.rol);
 const baseNombre = id => id === BASE_ETAC.id ? BASE_ETAC.nombre : id === BASE_EXT.id ? BASE_EXT.nombre : st.bases.find(b => b.id === id)?.nombre || '—';
@@ -406,7 +408,7 @@ function vistaPanel(root, eid) {
         <button class="btn ghost sm" data-a="print">${ic.print()} Parte</button>
         ${!ab && puede ? `<button class="btn ghost sm" data-a="respaldo">${ic.dl()} Descargar respaldo</button>` : ''}
         ${puede ? (ab ? `<button class="btn red sm" data-a="cerrar">${des ? 'Cerrar despliegue' : 'Cerrar evento'}</button>` : `<button class="btn ghost sm" data-a="reabrir">Reabrir</button>`) : ''}
-        ${esAdmin() ? `<button class="iconbtn" data-a="borrar" title="Eliminar evento (sólo Administrador)" style="color:#f87171">${ic.trash(19)}</button>` : ''}
+        ${puedeBorrarEv(ev) ? `<button class="iconbtn" data-a="borrar" title="Eliminar evento" style="color:#f87171">${ic.trash(19)}</button>` : ''}
       </div></div>`;
   }
   function esqueleto() {
@@ -1523,7 +1525,7 @@ function vistaPanel(root, eid) {
     }
     if (a === 'respaldo') { respaldar(false); return; }
     if (a === 'tv') { abrirTV(); return; }
-    if (a === 'borrar') { modalBorrarEvento(ev, regs, reps, asig); return; }
+    if (a === 'borrar') { if (puedeBorrarEv(ev)) modalBorrarEvento(ev, regs, reps, asig); return; }
     if (a === 'reabrir' && await confirmar('¿Reabrir el evento para aceptar registros?', { ok: 'Reabrir' })) {
       try { await db.setEstadoEvento(eid, 'abierto'); log('estado', 'Evento reabierto'); } catch (er) { toast(esc(errorMsg(er)), 'err'); }
     }
@@ -1553,6 +1555,7 @@ function modalBorrarEvento(ev, regs, reps, asig) {
       si.disabled = true; si.textContent = 'Eliminando…';
       try {
         await db.borrarEvento(ev.id, n => { si.textContent = `Eliminando… ${n}`; });
+        try { await db.registrarBorrado({ evento: ev.id, nombre: ev.nombre || '', tipo: ev.tipo || '', baseId: ev.baseId || '', registros: regs.length, por: st.user?.nombre || '' }, st.user?.uid); } catch {}
         m.close(); toast('Evento eliminado', 'info'); location.hash = '#/eventos';
       } catch (er) { $('#berr2', m.el).textContent = errorMsg(er); si.disabled = false; si.innerHTML = `${ic.trash(17)} Eliminar evento`; }
     }
@@ -2366,7 +2369,7 @@ function vistaConfig(root) {
     $('#cusers').innerHTML = st.usuarios.slice().sort((a, b) => ROL_ORDEN.indexOf(a.rol) - ROL_ORDEN.indexOf(b.rol) || String(a.nombre).localeCompare(b.nombre)).map(u => `<tr style="${u.activo === false ? 'opacity:.5' : ''}">
       <td><b>${esc(u.nombre)}</b>${u.id === st.user.uid ? ' <span class="tag gray">vos</span>' : ''}</td><td class="col-m-hide muted">${esc(u.email)}</td>
       <td>${ROLES_GLOBALES.includes(u.rol) ? `<span class="tag ${u.rol === 'admin' ? 'red' : ''}" style="${u.rol === 'admin' ? '' : 'background:#1e3a8a'}">${esc(rolNombre(u.rol).toUpperCase())}</span>` : esc(rolNombre(u.rol)) + (u.guardia ? ' ' + esc(u.guardia) : '') + ' · ' + esc(baseNombre(u.baseId))}</td>
-      <td>${u.activo === false ? 'Desactivado' : 'Activo'}</td>
+      <td>${u.activo === false ? 'Desactivado' : 'Activo'}${u.permisos?.borrarEventos && u.rol !== 'admin' ? ' <span class="tag gray" title="Permiso especial">puede borrar eventos</span>' : ''}</td>
       <td style="text-align:right">${u.id === st.user.uid ? '' : `<button class="iconbtn" data-eu="${u.id}">${ic.edit()}</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Sin usuarios.</td></tr>';
   }
   root.onclick = async e => {
@@ -2436,9 +2439,11 @@ function modalUsuario(u, previsto) {
     <div class="row" style="gap:12px;align-items:flex-start" id="ubw">
       <label class="field grow"><span class="label">Base</span><select class="input" id="ub"><option value="">Elegí…</option>${st.bases.map(b => `<option value="${b.id}" ${d.baseId === b.id ? 'selected' : ''}>${esc(b.nombre)}</option>`).join('')}</select></label>
       <label class="field" style="width:120px" id="ugw"><span class="label">Guardia</span><select class="input" id="ug"><option value="">—</option>${GUARDIAS.map(g => `<option ${d.guardia === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label></div>
+    <div class="card pad mt16" id="upw" style="border-color:#3f3f46"><b class="small">Permisos especiales</b>
+      <label class="row mt8 small" style="gap:8px"><input type="checkbox" id="upbe" ${d.permisos?.borrarEventos ? 'checked' : ''} style="width:18px;height:18px"> Puede borrar eventos <span class="muted">(de su base; la Dirección, de todas)</span></label></div>
     ${u ? `<label class="row mt16 small"><input type="checkbox" id="ua" ${u.activo !== false ? 'checked' : ''}> Usuario activo</label>` : ''}
     <div id="uerr" class="small mt12" style="color:#f87171"></div><button class="btn red big block mt16" id="uok">${u ? 'Guardar' : 'Crear usuario'}</button>`);
-  const rolCambio = () => { const r = $('#ur', m.el).value; $('#ubw', m.el).classList.toggle('hide', ROLES_GLOBALES.includes(r)); $('#ugw', m.el).classList.toggle('hide', r !== 'jefe_guardia'); };
+  const rolCambio = () => { const r = $('#ur', m.el).value; $('#upw', m.el).classList.toggle('hide', r === 'admin'); $('#ubw', m.el).classList.toggle('hide', ROLES_GLOBALES.includes(r)); $('#ugw', m.el).classList.toggle('hide', r !== 'jefe_guardia'); };
   $('#ur', m.el).onchange = rolCambio; rolCambio();
   setTimeout(() => (u ? $('#un', m.el) : $('#ue', m.el)).focus(), 50);
   $('#uok', m.el).onclick = async () => {
@@ -2452,9 +2457,10 @@ function modalUsuario(u, previsto) {
     if (u && u.id === st.user.uid && rol !== 'admin') return err('No podés quitarte el rol de Administrador.');
     const b = $('#uok', m.el); b.disabled = true;
     try {
-      if (u) await db.updateUsuario(u.id, { nombre, rol, baseId, guardia, activo: $('#ua', m.el).checked });
+      const permisos = { borrarEventos: rol !== 'admin' && $('#upbe', m.el).checked };
+      if (u) await db.updateUsuario(u.id, { nombre, rol, baseId, guardia, activo: $('#ua', m.el).checked, permisos });
       else {
-        await db.crearUsuario({ email: $('#ue', m.el).value, pass: $('#up', m.el).value, nombre, rol, baseId, guardia });
+        await db.crearUsuario({ email: $('#ue', m.el).value, pass: $('#up', m.el).value, nombre, rol, baseId, guardia, permisos });
         if (previsto) await db.deletePrevisto(previsto.id);
       }
       toast(u ? 'Usuario actualizado' : 'Usuario creado. Pasale el email y la contraseña.'); m.close();

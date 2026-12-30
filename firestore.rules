@@ -21,11 +21,18 @@ service cloud.firestore {
     function esJefeBase() { return isStaff() && perfil().rol in ['jefe_base', 'subjefe_base']; }
     // Datos de salud del padrón: los carga el Jefe o Sub Jefe de esa base, o la Dirección
     function puedeSalud(b) { return isGlobal() || (esJefeBase() && perfil().baseId == b); }
+    // Permiso especial "Borrar eventos" que da el Administrador: eventos de su base (Dirección: de todas)
+    function puedeBorrarEv(d) { return isAdmin() || (isStaff() && perfil().get('permisos', {}).get('borrarEventos', false) == true && miBase(d.baseId)); }
     function esApoyo(d) { return isStaff() && d.get('apoyoUid', '') == request.auth.uid; }
 
     match /usuarios/{uid} {
       allow read: if signed() && (request.auth.uid == uid || isStaff());
       allow write: if isAdmin();
+    }
+    // Registro de eventos borrados (quién, cuándo): lo crea quien borra, lo lee el Administrador
+    match /borrados/{id} {
+      allow create: if isStaff() && request.resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
     }
     match /previstos/{id} {
       allow read, write: if isAdmin();
@@ -101,7 +108,7 @@ service cloud.firestore {
         || (esApoyo(resource.data)
             && request.resource.data.get('apoyoUid', '') == resource.data.get('apoyoUid', '')
             && request.resource.data.baseId == resource.data.baseId);
-      allow delete: if isAdmin();
+      allow delete: if puedeBorrarEv(resource.data);
 
       // Despliegues: salida y regreso de cada efectivo (días)
       match /estadia/{pid} {
@@ -132,7 +139,7 @@ service cloud.firestore {
       match /respaldos/{rid} {
         allow read, create: if isStaff();
         allow update: if false;
-        allow delete: if isAdmin();
+        allow delete: if puedeBorrarEv(evento(eid));
       }
 
       // Operativos por turnos: el efectivo que ya tuvo salida registra un nuevo ingreso con el QR
@@ -205,7 +212,7 @@ service cloud.firestore {
       match /bitacora/{bid} {
         allow read, create: if isStaff();
         allow update: if false;
-        allow delete: if isAdmin();
+        allow delete: if puedeBorrarEv(evento(eid));
       }
 
       // Reportes de campo: sólo de efectivos registrados en el evento
@@ -223,7 +230,7 @@ service cloud.firestore {
         allow update: if isStaff()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'respuesta', 'respPor', 'respHora'])
           && request.resource.data.estado in ['nuevo', 'visto', 'resuelto'];
-        allow delete: if isGlobal();
+        allow delete: if isGlobal() || puedeBorrarEv(evento(eid));
       }
     }
   }

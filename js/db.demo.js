@@ -167,13 +167,14 @@ export async function deleteBase(id) { S.bases = S.bases.filter(b => b.id !== id
 
 /* ---------- usuarios ---------- */
 export const watchUsuarios = cb => sub(() => cb(S.usuarios.map(({ pass, ...u }) => u)));
-export async function crearUsuario({ email, pass, nombre, rol, baseId, guardia }) {
+export async function crearUsuario({ email, pass, nombre, rol, baseId, guardia, permisos }) {
   await demora();
   if (S.usuarios.some(u => u.email.toLowerCase() === email.trim().toLowerCase())) throw errorCodigo('auth/email-already-in-use');
   if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw errorCodigo('auth/invalid-email');
   if (String(pass).length < 6) throw errorCodigo('auth/weak-password');
-  S.usuarios.push({ id: 'u' + uid(), email: email.trim(), pass, nombre, rol, baseId: baseId || null, guardia: guardia || null, activo: true }); cambio();
+  S.usuarios.push({ id: 'u' + uid(), email: email.trim(), pass, nombre, rol, baseId: baseId || null, guardia: guardia || null, activo: true, ...(permisos ? { permisos } : {}) }); cambio();
 }
+export async function registrarBorrado(x) { (S.borrados = S.borrados || []).push({ ...x, hora: Date.now() }); cambio(); }
 export async function updateUsuario(id, data) { Object.assign(S.usuarios.find(u => u.id === id), data); cambio(); }
 
 /* ---------- previstos ---------- */

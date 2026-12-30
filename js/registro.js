@@ -117,7 +117,7 @@ function pantallaCodigo(msg = '') {
 /* ---------- Conexión (corrección para iPhone) ----------
    Si Firebase rechaza la lectura por permisos, se crea una sesión anónima nueva y se reintenta una vez.
    Si vuelve a fallar, se muestra un código de diagnóstico para mandar por WhatsApp. */
-const VERSION_APP = 'etac-v33';
+const VERSION_APP = 'etac-v34';
 let yaFallo = false;
 function navegadorDe() {
   const ua = navigator.userAgent || '';

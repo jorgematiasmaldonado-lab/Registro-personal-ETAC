@@ -5,7 +5,7 @@
 > Primera versión armada por Claude Code a partir del código y los commits. El porcentaje es una estimación: corregilo si no coincide.
 
 **Autor:** Maldonado Jorge Matias
-**Última actualización:** 26/12/2026
+**Última actualización:** 30/12/2026
 
 ## Descripción
 App web para registrar al personal en operativos de ETAC. Tiene dos partes: la Mesa de Comando, para jefes y administradores con usuario, y el registro por QR o enlace para los efectivos. Usa Firebase, funciona sin señal y tiene modo demo.
@@ -14,13 +14,14 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 **95 %** · **Fase 6 — Carga de datos y puesta en uso.**
 
 ## Último trabajo hecho
-- La corrección para iPhone ya es oficial: dos iPhones que fallaban entraron bien con la prueba.
-- En iPhone y Safari se usa caché en memoria; en Android y en la computadora no cambia nada.
-- Antes de leer se pide un token nuevo, y si hay error de permisos se reintenta con una sesión nueva.
-- Si igual falla, aparece una pantalla con Reintentar, Abrir en Safari y un código de diagnóstico.
-- Versión de la app etac-v33.
+- Nuevo permiso especial: borrar eventos. Lo da el Administrador desde Usuarios.
+- Con ese permiso, un jefe borra eventos de su base; la Dirección, de cualquier base.
+- Cada evento borrado queda registrado: quién, cuándo y qué evento.
+- Reglas de Firebase nuevas para el permiso.
+- Versión de la app etac-v34.
 
 ## Pendientes
+- [ ] Publicar las reglas nuevas del permiso para borrar eventos.
 - [x] Registro de efectivos que no figuran en el padrón.
 - [x] Personal de otras instituciones, móviles nuevos y punto en el mapa.
 - [x] Hora de citación y personal de ETAC que viene con otra institución.
@@ -74,6 +75,7 @@ App web para registrar al personal en operativos de ETAC. Tiene dos partes: la M
 - [ ] Confirmar en un operativo real con más iPhones, también desde WhatsApp.
 
 ## Problemas conocidos
+- Hasta publicar las reglas nuevas, quien tenga el permiso no podrá borrar eventos.
 - En iPhone, los reportes sin señal se pierden si se cierra Safari antes de recuperar la señal.
 - Hasta publicar las reglas nuevas, el equipamiento, la copia del respaldo y abrir eventos en apoyo dan error de permisos.
 - Falta probar el envío automático de lo guardado sin señal con Firebase real.

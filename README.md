@@ -142,6 +142,11 @@ Al asignar sector o tarea, la Mesa puede marcar un **punto en el mapa** (tocando
 - Si vuelve a fallar, aparece "No se pudo conectar con el operativo" con Reintentar, Abrir en Safari, Copiar link y un **código de diagnóstico** para enviar por WhatsApp.
 - En iPhone, los reportes sin señal se guardan mientras la pantalla siga abierta.
 
+## Permisos especiales
+- En Administración → Usuarios, el Administrador puede tildar **"Puede borrar eventos"** a cualquier usuario que no sea Administrador.
+- Con ese permiso, un Jefe, Sub Jefe o Jefe de Guardia borra eventos de **su base**; Director y Sub Director, de **cualquier base**. Se pide el código del evento para confirmar, como siempre.
+- Cada borrado queda registrado en la colección `borrados` (evento, nombre, base, cantidad de registros, quién y cuándo), que sólo lee el Administrador.
+
 ## Recambio de dotación (móviles que intercambian personal)
 - En la tarjeta de cada móvil, **Recambio de dotación**: se marcan los efectivos que se van en ese móvil y su chofer. Pueden **seguir en el operativo** o recibir **salida** a la hora del recambio.
 - Los que estaban en el móvil pasan a otro móvil (por ejemplo, el que queda en el lugar), quedan sin móvil o siguen en el mismo.

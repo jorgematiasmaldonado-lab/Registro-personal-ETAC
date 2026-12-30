@@ -86,13 +86,13 @@ export const deleteBase = id => deleteDoc(doc(fs, 'bases', id));
 
 /* ---------- usuarios (sólo administrador) ---------- */
 export const watchUsuarios = (cb, onErr) => onSnapshot(collection(fs, 'usuarios'), s => cb(lista(s)), logErr(onErr));
-export async function crearUsuario({ email, pass, nombre, rol, baseId, guardia }) {
+export async function crearUsuario({ email, pass, nombre, rol, baseId, guardia, permisos }) {
   // Instancia secundaria: crear la cuenta sin cerrar la sesión del administrador
   const sec = initializeApp(firebaseConfig, 'sec-' + Date.now());
   try {
     const a2 = getAuth(sec);
     const c = await createUserWithEmailAndPassword(a2, email.trim(), pass);
-    await setDoc(doc(fs, 'usuarios', c.user.uid), { email: email.trim(), nombre, rol, baseId: baseId || null, guardia: guardia || null, activo: true, creado: serverTimestamp() });
+    await setDoc(doc(fs, 'usuarios', c.user.uid), { email: email.trim(), nombre, rol, baseId: baseId || null, guardia: guardia || null, activo: true, ...(permisos ? { permisos } : {}), creado: serverTimestamp() });
     await signOut(a2);
   } finally { await deleteApp(sec); }
 }
@@ -202,6 +202,8 @@ export async function borrarEvento(eid, progreso) {
   }
   await deleteDoc(doc(fs, 'eventos', eid));
 }
+// Deja constancia de quién borró un evento (lo lee el Administrador)
+export const registrarBorrado = (x, uid) => setDoc(doc(collection(fs, 'borrados')), { ...x, uid, hora: serverTimestamp() });
 export const setEstadoEvento = (id, estado, resumen) => updateDoc(doc(fs, 'eventos', id), { estado, cierre: estado === 'cerrado' ? serverTimestamp() : null, ...(resumen ? { resumen } : {}) });
 export const setResumenEvento = (id, resumen) => updateDoc(doc(fs, 'eventos', id), { resumen });
 /* ---------- operativos por turnos: salida que da la Mesa y reingreso del efectivo ---------- */
